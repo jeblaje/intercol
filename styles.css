@@ -297,3 +297,76 @@ h1 { margin: 4px 0 0; font-size: 22px; letter-spacing: -.02em; }
 .process-type-options button[data-process-type="reconexion"]{border-color:color-mix(in srgb,var(--amber,#f59e0b) 55%,var(--border));background:color-mix(in srgb,var(--amber,#f59e0b) 12%,var(--surface));color:var(--amber,#b45309)}.process-type-options button[data-process-type="reconexion-cliente-cancelado"]{border-color:color-mix(in srgb,var(--danger,#dc2626) 55%,var(--border));background:color-mix(in srgb,var(--danger,#dc2626) 12%,var(--surface));color:var(--danger,#dc2626)}.process-type-options button[data-process-type="abono"]{border-color:color-mix(in srgb,#3b82f6 55%,var(--border));background:color-mix(in srgb,#3b82f6 14%,var(--surface));color:color-mix(in srgb,#3b82f6 80%,var(--text))}.process-type-options button[data-process-type="cambio-fecha-pago"]{border-color:color-mix(in srgb,#16a34a 55%,var(--border));background:color-mix(in srgb,#16a34a 12%,var(--surface));color:color-mix(in srgb,#16a34a 80%,var(--text))}.process-type-options button[data-process-type="cambio-plan"]{border-color:color-mix(in srgb,var(--primary) 55%,var(--border));background:color-mix(in srgb,var(--primary) 12%,var(--surface));color:var(--primary)}
 .dashboard-message-content{flex:1;min-width:0}.dashboard-message-title{margin:0 0 6px;font-size:13px;line-height:1.4}.dashboard-message-header .dashboard-message-content p{margin-bottom:10px}
 .chat-nav-link{position:relative}.chat-unread-badge{margin-left:auto;min-width:19px;height:19px;padding:0 5px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:#ef4f68;color:#fff;font-size:10px;font-weight:800;box-shadow:0 0 0 3px rgba(239,79,104,.16);animation:chat-unread-pulse 1.8s ease-in-out infinite}.chat-unread-badge[hidden]{display:none!important}.chat-nav-link.has-unread{color:var(--text)}@keyframes chat-unread-pulse{50%{box-shadow:0 0 0 6px rgba(239,79,104,.08)}}
+
+/* Movimiento y estados del dashboard principal */
+.sidebar,
+.sidebar-backdrop,
+.nav-item,
+.session-item,
+.session-menu,
+.icon-button,
+.theme-pill,
+.primary-button,
+.secondary-button,
+.account-nav-button,
+.dashboard-copy-button,
+.dashboard-message,
+.team-dashboard-row {
+  transition: background-color .24s ease, border-color .24s ease, color .24s ease,
+    box-shadow .24s ease, opacity .24s ease, transform .24s cubic-bezier(.2,.75,.25,1);
+}
+
+.nav-item:hover,
+.session-item:hover,
+.icon-button:hover,
+.theme-pill:hover,
+.secondary-button:hover,
+.account-nav-button:hover,
+.dashboard-copy-button:hover {
+  transform: translateY(-1px);
+}
+
+.sidebar-process-start { transition-duration: .24s; }
+.dashboard-message:hover,
+.team-dashboard-row:hover {
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--text) 7%, transparent);
+}
+.dashboard-message:hover { transform: translateY(-1px); }
+.team-dashboard-row:hover { transform: translateX(2px); }
+.topbar { transition: border-color .24s ease, background-color .24s ease; }
+.personal-nav-chevron { transition-duration: .24s; }
+.chat-unread-badge { animation-duration: 2.6s; }
+
+.nav-item:focus-visible,
+.session-item:focus-visible,
+.icon-button:focus-visible,
+.theme-pill:focus-visible,
+.primary-button:focus-visible,
+.secondary-button:focus-visible,
+.account-nav-button:focus-visible,
+.dashboard-copy-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-teams,
+  .dashboard-messages {
+    animation: dashboard-panel-enter .42s cubic-bezier(.2,.75,.25,1) both;
+  }
+  .dashboard-messages { animation-delay: .06s; }
+  @keyframes dashboard-panel-enter {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

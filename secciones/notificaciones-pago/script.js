@@ -24,7 +24,8 @@ function defaultDateTime() { const value = new Date(); value.setMinutes(value.ge
 function recordDay(value) { return String(value || "").slice(0,10); }
 function reminderTime(value) { const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value + "T09:00" : value; return new Date(normalized).getTime(); }
 function formatDate(value, options = { day:"numeric", month:"long" }) { const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value); const date = new Date(isDateOnly ? value + "T12:00:00" : value); return date.toLocaleDateString("es-CO", options); }
-function displaySchedule(record, status) { const label = formatDate(record.notificationDate, { day:"numeric", month:"short", year:"numeric", hour:"numeric", minute:"2-digit" }); if (status === "today") return "Hoy · " + label.split(", ").slice(-1)[0]; if (status === "overdue") return "Pendiente · " + label; return label; }
+function formatTime(value) { return new Date(value).toLocaleTimeString("es-CO", { hour:"numeric", minute:"2-digit" }); }
+function displaySchedule(record, status) { const label = formatDate(record.notificationDate, { day:"numeric", month:"short", year:"numeric", hour:"numeric", minute:"2-digit" }); if (status === "today") return "Hora alcanzada · " + formatTime(record.notificationDate); if (status === "waiting") return "Aún no generada · " + formatTime(record.notificationDate); if (status === "overdue") return "Pendiente · " + label; return label; }
 function reportError(error) { console.error("Error en generación de facturas:", error); formStatus.textContent = error.code === "invoice-pending-exists" ? error.message : error.code === "permission-denied" ? "Firebase bloqueó esta operación. Confirma las reglas de Firestore y que estés usando tu cuenta." : "No se pudo guardar/cargar. Revisa tu conexión e inténtalo de nuevo."; }
 function normalizeRecord(item) { return { id:item.id, customerName:String(item.nombre || ""), customerId:String(item.cedula || ""), notificationDate:String(item.fechaNotificacion || ""), paymentDay:item.diaPago ? Number(item.diaPago) : null, reviewed:Boolean(item.revisado), reviewedAt:item.revisadoEn?.toDate ? item.revisadoEn.toDate().toISOString() : item.revisadoEn || "" }; }
 function resetForm() { form.reset(); form.elements.recordId.value=""; dateInput.value=defaultDateTime(); pendingPaymentDay=null; paymentScheduleHint.hidden=true; paymentScheduleHint.textContent=""; saveButton.textContent="Agregar verificación"; cancelEditButton.hidden=true; document.querySelector("#formTitle").textContent="Nueva factura por verificar"; }
@@ -33,7 +34,7 @@ function beginEdit(record) { form.elements.recordId.value=record.id; form.elemen
 function node(tag,className,text) { const element=document.createElement(tag); if(className)element.className=className; if(text!==undefined)element.textContent=text; return element; }
 function makeRecordCard(record,status) {
   const normalizedId=record.customerId.trim().toLocaleLowerCase("es").replace(/[\s.-]/g,"");
-  const card=node("article","record-card"+(status==="today"?" is-today":"")+(status==="overdue"?" is-overdue":"")+(status!=="reviewed"&&normalizedId===highlightedPendingCustomerId?" is-pending-match":"")+(record.id===recentlyCreatedInvoiceId?" is-recently-created":""));
+  const card=node("article","record-card"+(status==="today"?" is-today":"")+(status==="waiting"?" is-waiting":"")+(status==="overdue"?" is-overdue":"")+(status!=="reviewed"&&normalizedId===highlightedPendingCustomerId?" is-pending-match":"")+(record.id===recentlyCreatedInvoiceId?" is-recently-created":""));
   card.dataset.recordId = record.id;
   const main=node("div","record-main"), nameRow=node("div","record-name-row");
   nameRow.append(node("strong","record-name",record.customerName));
@@ -59,23 +60,25 @@ function render() {
   const allPending=records.filter(record=>!record.reviewed), allReviewed=records.filter(record=>record.reviewed);
   const pending=allPending.filter(record=>matchesInvoice(record,query));
   const reviewed=allReviewed.filter(record=>matchesInvoice(record,query)).sort((a,b)=>(b.reviewedAt||"").localeCompare(a.reviewedAt||""));
-  const dueToday=pending.filter(record=>recordDay(record.notificationDate)===today).sort((a,b)=>reminderTime(a.notificationDate)-reminderTime(b.notificationDate));
+  const dueToday=pending.filter(record=>recordDay(record.notificationDate)===today&&reminderTime(record.notificationDate)<=now).sort((a,b)=>reminderTime(a.notificationDate)-reminderTime(b.notificationDate));
+  const waitingToday=pending.filter(record=>recordDay(record.notificationDate)===today&&reminderTime(record.notificationDate)>now).sort((a,b)=>reminderTime(a.notificationDate)-reminderTime(b.notificationDate));
   const overdue=pending.filter(record=>reminderTime(record.notificationDate)<now && recordDay(record.notificationDate)<today).sort((a,b)=>reminderTime(a.notificationDate)-reminderTime(b.notificationDate));
-  const upcoming=pending.filter(record=>recordDay(record.notificationDate)>today || (recordDay(record.notificationDate)===today && reminderTime(record.notificationDate)>now)).sort((a,b)=>reminderTime(a.notificationDate)-reminderTime(b.notificationDate));
+  const upcoming=pending.filter(record=>recordDay(record.notificationDate)>today).sort((a,b)=>reminderTime(a.notificationDate)-reminderTime(b.notificationDate));
   const todayText=new Date().toLocaleDateString("es-CO",{weekday:"long",day:"numeric",month:"long"});
   document.querySelector("#todayDate").textContent=todayText; document.querySelector("#todayLabel").textContent="Verificaciones del "+todayText+".";
-  [["todayCount",allPending.filter(record=>recordDay(record.notificationDate)===today).length],["upcomingCount",allPending.filter(record=>recordDay(record.notificationDate)>today || (recordDay(record.notificationDate)===today && reminderTime(record.notificationDate)>now)).length],["reviewedCount",allReviewed.length],["pendingTabCount",pending.length],["reviewedTabCount",reviewed.length],["todayGroupCount",dueToday.length],["overdueGroupCount",overdue.length],["upcomingGroupCount",upcoming.length],["reviewedGroupCount",reviewed.length]].forEach(([id,value])=>setCount(id,value));
+  [["todayCount",allPending.filter(record=>recordDay(record.notificationDate)===today&&reminderTime(record.notificationDate)<=now).length],["waitingTodayCount",allPending.filter(record=>recordDay(record.notificationDate)===today&&reminderTime(record.notificationDate)>now).length],["upcomingCount",allPending.filter(record=>recordDay(record.notificationDate)>today).length],["reviewedCount",allReviewed.length],["pendingTabCount",pending.length],["reviewedTabCount",reviewed.length],["todayGroupCount",dueToday.length],["waitingTodayGroupCount",waitingToday.length],["overdueGroupCount",overdue.length],["upcomingGroupCount",upcoming.length],["reviewedGroupCount",reviewed.length]].forEach(([id,value])=>setCount(id,value));
   clearInvoiceSearch.hidden=!invoiceSearch.value;
   document.querySelector("#invoiceSearchStatus").textContent=query?`${pending.length} pendiente${pending.length===1?"":"s"} y ${reviewed.length} verificada${reviewed.length===1?"":"s"} encontrada${pending.length+reviewed.length===1?"":"s"}.`:"Busca en las facturas pendientes y verificadas.";
-  const alertDueToday=allPending.filter(record=>recordDay(record.notificationDate)===today), alertOverdue=allPending.filter(record=>reminderTime(record.notificationDate)<now&&recordDay(record.notificationDate)<today);
+  const alertDueToday=allPending.filter(record=>recordDay(record.notificationDate)===today&&reminderTime(record.notificationDate)<=now), alertOverdue=allPending.filter(record=>reminderTime(record.notificationDate)<now&&recordDay(record.notificationDate)<today);
   const alert=document.querySelector("#todayAlert"), dueCount=alertDueToday.length+alertOverdue.length; alert.hidden=dueCount===0;
-  if(dueCount){document.querySelector("#alertTitle").textContent=alertDueToday.length?alertDueToday.length+" factura"+(alertDueToday.length===1?"":"s")+" para verificar hoy":"Tienes verificaciones pendientes";document.querySelector("#alertText").textContent=alertOverdue.length?alertOverdue.length+" pendiente"+(alertOverdue.length===1?"":"s")+" de fechas anteriores.":"Revisa si se generó cada factura y márcala como verificada.";}
+  if(dueCount){document.querySelector("#alertTitle").textContent=alertDueToday.length?alertDueToday.length+" factura"+(alertDueToday.length===1?"":"s")+" lista"+(alertDueToday.length===1?"":"s")+" para revisar":"Tienes verificaciones pendientes";document.querySelector("#alertText").textContent=alertOverdue.length?alertOverdue.length+" pendiente"+(alertOverdue.length===1?"":"s")+" de fechas anteriores.":"La hora programada ya llegó. Revisa si se generó cada factura.";}
   document.querySelector("#overdueGroup").hidden=overdue.length===0;
-  renderGroup("todayList","todayEmpty",dueToday,"today"); renderGroup("overdueList",null,overdue,"overdue"); renderGroup("upcomingList","upcomingEmpty",upcoming,"upcoming"); renderGroup("reviewedList","reviewedEmpty",reviewed,"reviewed");
+  renderGroup("todayList","todayEmpty",dueToday,"today"); renderGroup("waitingTodayList",null,waitingToday,"waiting"); renderGroup("overdueList",null,overdue,"overdue"); renderGroup("upcomingList","upcomingEmpty",upcoming,"upcoming"); renderGroup("reviewedList","reviewedEmpty",reviewed,"reviewed");
   const noPendingMatch=Boolean(query)&&pending.length===0, noReviewedMatch=Boolean(query)&&reviewed.length===0;
   document.querySelector("#pendingSearchEmpty").hidden=!noPendingMatch;
   document.querySelector("#reviewedSearchEmpty").hidden=!noReviewedMatch;
   document.querySelector("#todayList").parentElement.hidden=Boolean(query)&&dueToday.length===0;
+  document.querySelector("#waitingTodayGroup").hidden=waitingToday.length===0||(Boolean(query)&&waitingToday.length===0);
   document.querySelector("#overdueGroup").hidden=overdue.length===0||(Boolean(query)&&pending.length===0);
   document.querySelector("#upcomingList").parentElement.hidden=Boolean(query)&&upcoming.length===0;
   document.querySelector("#reviewedGroup").hidden=noReviewedMatch;
