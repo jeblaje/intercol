@@ -1,0 +1,227 @@
+const firebase = window.parent.INTERCOL_FIREBASE;
+const form = document.querySelector("#evidenceForm");
+const list = document.querySelector("#recordList");
+const search = document.querySelector("#searchInput");
+const statusFilterButtons = [...document.querySelectorAll("[data-status-filter]")];
+const dateFrom = document.querySelector("#dateFrom");
+const dateTo = document.querySelector("#dateTo");
+const tvError = document.querySelector("#tvError");
+const tvNumberWrap = document.querySelector("#tvNumberWrap");
+const tvNumber = form.elements.numeroTv;
+const errorLabels = { caja:"Caja", puertos:"Puertos", "hoja-puerto":"Hoja de puerto", casa:"Casa", equipo:"Equipo", tv:"TV", serial:"Serial", recibo:"Recibo", direccion:"Dirección", cedula:"Cédula", "en-progreso":"En progreso" };
+const statusLabels = { pendiente:"Pendiente", en_progreso:"En progreso", corregida:"Corregida" };
+let records = [];
+let advisor = null;
+let stopSync = null;
+let editingId = "";
+let editingCorrectedErrors = [];
+let activeStatusFilter = "";
+
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
+const localToday = () => { const date = new Date(); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const dateKey = value => String(value ?? "").slice(0, 10);
+const dateLabel = value => { const key = dateKey(value); if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return "Sin fecha"; const [year, month, day] = key.split("-"); return `${day}/${month}/${year}`; };
+const normalized = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es").trim();
+function setStatus(message, error = false) { const status = document.querySelector("#formStatus"); status.textContent = message; status.classList.toggle("is-error", error); }
+function syncTvNumber() { tvNumberWrap.hidden = !tvError.checked; tvNumber.required = tvError.checked; if (!tvError.checked) tvNumber.value = ""; }
+function deriveStatus(errors, corrected) {
+  const allErrors = Array.isArray(errors) ? errors : [];
+  const completed = Array.isArray(corrected) ? corrected : [];
+  if (!allErrors.length || !completed.length) return "pendiente";
+  return allErrors.every(error => completed.includes(error)) ? "corregida" : "en_progreso";
+}
+function evidenceStatus(record) { return Array.isArray(record.erroresCorregidos) ? deriveStatus(record.errores, record.erroresCorregidos) : (record.estado || "pendiente"); }
+function updateStatePreview() {
+  const errors = formDataErrors();
+  const corrected = editingCorrectedErrors.filter(error => errors.includes(error));
+  form.elements.estado.value = deriveStatus(errors, corrected);
+}
+function resetForm() {
+  form.reset();
+  form.elements.recordId.value = "";
+  form.elements.asesor.value = advisor?.nombre || "";
+  form.elements.estado.value = "pendiente";
+  form.elements.fechaCorreccion.value = localToday();
+  editingId = "";
+  editingCorrectedErrors = [];
+  document.querySelector("#formTitle").textContent = "Nueva evidencia";
+  document.querySelector("#saveButton").textContent = "Guardar evidencia";
+  document.querySelector("#cancelEdit").hidden = true;
+  syncTvNumber();
+}
+function errorNames(record) { return (Array.isArray(record.errores) ? record.errores : []).map(key => errorLabels[key] || key); }
+function render() {
+  const term = normalized(search.value);
+  const wanted = activeStatusFilter;
+  const from = dateFrom.value;
+  const to = dateTo.value;
+  const visible = records.filter(record => {
+    const correctionDate = dateKey(record.fechaCorreccion);
+    const currentStatus = evidenceStatus(record);
+    const searchable = [record.nombre, record.cedula, record.direccion, record.barrio, record.tecnico, record.asesor, currentStatus, record.numeroTv, record.notas, ...errorNames(record)].map(normalized).join(" ");
+    return (!wanted || currentStatus === wanted)
+      && (!term || searchable.includes(term))
+      && (!from || (correctionDate && correctionDate >= from))
+      && (!to || (correctionDate && correctionDate <= to));
+  }).sort((a, b) => dateKey(a.fechaCorreccion).localeCompare(dateKey(b.fechaCorreccion)) || String(a.nombre).localeCompare(String(b.nombre), "es"));
+
+  document.querySelector("#totalCount").textContent = records.length;
+  document.querySelector("#pendingCount").textContent = records.filter(record => evidenceStatus(record) === "pendiente").length;
+  document.querySelector("#progressCount").textContent = records.filter(record => evidenceStatus(record) === "en_progreso").length;
+  document.querySelector("#correctedCount").textContent = records.filter(record => evidenceStatus(record) === "corregida").length;
+  document.querySelector("#recordCount").textContent = visible.length;
+  statusFilterButtons.forEach(button => {
+    const active = button.dataset.statusFilter === activeStatusFilter;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  list.innerHTML = visible.map(record => {
+    const currentStatus = evidenceStatus(record);
+    const corrected = new Set(Array.isArray(record.erroresCorregidos) ? record.erroresCorregidos : []);
+    const todos = (Array.isArray(record.errores) ? record.errores : []).map(key => {
+      const done = corrected.has(key);
+      return `<label class="todo-error${done ? " is-corrected" : ""}"><input type="checkbox" data-correct-error="${escapeHtml(key)}" data-record-id="${escapeHtml(record.id)}"${done ? " checked" : ""}><span>${escapeHtml(errorLabels[key] || key)}${key === "tv" && record.numeroTv ? ` · N.º ${escapeHtml(record.numeroTv)}` : ""}</span></label>`;
+    }).join("");
+    const notes = String(record.notas || "").trim() ? `<div class="evidence-notes"><strong>Notas:</strong> ${escapeHtml(record.notas)}</div>` : "";
+    return `<article class="evidence-card"><div><div class="evidence-top"><strong>${escapeHtml(record.nombre)}</strong><span class="status-badge status-${escapeHtml(currentStatus)}">${escapeHtml(statusLabels[currentStatus] || currentStatus)}</span></div><div class="evidence-meta">Cédula: ${escapeHtml(record.cedula)} · Barrio: ${escapeHtml(record.barrio)} · Fecha de corrección: ${escapeHtml(dateLabel(record.fechaCorreccion))}</div><div class="evidence-meta">Dirección: ${escapeHtml(record.direccion)} · Técnico: ${escapeHtml(record.tecnico)} · Asesor: ${escapeHtml(record.asesor)}</div>${todos ? `<div class="todo-errors" aria-label="Errores por corregir">${todos}</div>` : '<div class="evidence-meta">Sin errores marcados</div>'}${notes}</div><div class="evidence-actions"><button type="button" data-edit="${escapeHtml(record.id)}">Editar</button><button type="button" class="delete" data-delete="${escapeHtml(record.id)}">Eliminar</button></div></article>`;
+  }).join("");
+  const empty = document.querySelector("#emptyState");
+  empty.hidden = visible.length > 0;
+  empty.textContent = records.length ? "No hay evidencias que coincidan con los filtros." : "Aún no hay evidencias registradas.";
+  window.parent.postMessage({ type:"INTERCOL_SECTION_RESIZE", height:document.documentElement.scrollHeight }, "*");
+}
+function beginEdit(record) {
+  if (!record) return;
+  editingId = record.id;
+  form.elements.recordId.value = record.id;
+  ["nombre", "cedula", "direccion", "barrio", "tecnico", "estado", "fechaCorreccion"].forEach(key => { form.elements[key].value = record[key] || ""; });
+  form.elements.asesor.value = advisor?.nombre || record.asesor || "";
+  const errors = Array.isArray(record.errores) ? record.errores : [];
+  editingCorrectedErrors = Array.isArray(record.erroresCorregidos) ? [...record.erroresCorregidos] : [];
+  form.querySelectorAll('input[name="errores"]').forEach(input => { input.checked = errors.includes(input.value); });
+  form.elements.notas.value = record.notas || "";
+  tvNumber.value = record.numeroTv || "";
+  syncTvNumber();
+  updateStatePreview();
+  document.querySelector("#formTitle").textContent = "Editar evidencia";
+  document.querySelector("#saveButton").textContent = "Guardar cambios";
+  document.querySelector("#cancelEdit").hidden = false;
+  setStatus(`Editando la evidencia de ${record.nombre}.`);
+  form.elements.nombre.focus();
+}
+function collectData() {
+  const data = Object.fromEntries(new FormData(form).entries());
+  data.errores = formDataErrors();
+  data.erroresCorregidos = editingCorrectedErrors.filter(error => data.errores.includes(error));
+  data.estado = deriveStatus(data.errores, data.erroresCorregidos);
+  data.notas = String(data.notas || "").trim();
+  data.numeroTv = data.errores.includes("tv") ? String(data.numeroTv || "").trim() : "";
+  data.nombre = String(data.nombre || "").trim();
+  data.cedula = String(data.cedula || "").trim();
+  data.direccion = String(data.direccion || "").trim();
+  data.barrio = String(data.barrio || "").trim();
+  data.tecnico = String(data.tecnico || "").trim();
+  data.asesor = advisor.nombre;
+  data.asesorUid = advisor.uid;
+  delete data.recordId;
+  return data;
+}
+function formDataErrors() { return [...form.querySelectorAll('input[name="errores"]:checked')].map(input => input.value); }
+async function saveCorrectedError(record, errorKey, checked, input) {
+  const correctionSet = new Set(Array.isArray(record.erroresCorregidos) ? record.erroresCorregidos : []);
+  if (checked) correctionSet.add(errorKey); else correctionSet.delete(errorKey);
+  const errors = Array.isArray(record.errores) ? [...record.errores] : [];
+  const corrected = errors.filter(error => correctionSet.has(error));
+  const data = {
+    nombre: record.nombre || "", cedula: record.cedula || "", direccion: record.direccion || "",
+    barrio: record.barrio || "", tecnico: record.tecnico || "", asesor: record.asesor || advisor?.nombre || "",
+    asesorUid: record.asesorUid || advisor?.uid || "", fechaCorreccion: record.fechaCorreccion || "",
+    errores: errors, erroresCorregidos: corrected, notas: record.notas || "", numeroTv: record.numeroTv || "",
+    estado: deriveStatus(errors, corrected)
+  };
+  input.disabled = true;
+  const status = document.querySelector("#listStatus");
+  status.textContent = checked ? `Marcando “${errorLabels[errorKey] || errorKey}” como corregido…` : `Reabriendo “${errorLabels[errorKey] || errorKey}”…`;
+  try {
+    await firebase.updateEvidenceRecord(record.id, data);
+    status.textContent = checked ? "Error marcado como corregido; estado actualizado." : "Error reabierto; estado actualizado.";
+  } catch (error) {
+    console.error("No se pudo actualizar el error de la evidencia:", error);
+    status.textContent = error?.code === "permission-denied" ? "Firebase bloqueó el cambio. Revisa el permiso Editar de Evidencias y publica las reglas actualizadas." : `No se pudo actualizar el error: ${error?.message || "revisa la conexión."}`;
+    render();
+  } finally { input.disabled = false; }
+}
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!advisor) { setStatus("Inicia sesión para guardar evidencias.", true); return; }
+  if (!form.reportValidity()) return;
+  if (!firebase?.createEvidenceRecord || !firebase?.updateEvidenceRecord) {
+    setStatus("La conexión de INTERCOL no cargó las funciones de Evidencias. Recarga la página con Ctrl+F5.", true);
+    return;
+  }
+  const data = collectData();
+  const button = document.querySelector("#saveButton");
+  button.disabled = true;
+  setStatus(editingId ? "Guardando cambios…" : "Guardando evidencia…");
+  try {
+    if (editingId) await firebase.updateEvidenceRecord(editingId, data);
+    else await firebase.createEvidenceRecord(data);
+    setStatus(editingId ? "Evidencia actualizada." : "Evidencia guardada.");
+    resetForm();
+  } catch (error) {
+    console.error("No se pudo guardar la evidencia:", error);
+    const code = String(error?.code || "").replace(/^firestore\//, "");
+    setStatus(code === "permission-denied"
+      ? "Firebase bloqueó el guardado. Publica las reglas completas de evidencias y habilita Crear en tu rol."
+      : `No se pudo guardar${code ? ` (${code})` : ""}: ${error?.message || "revisa la conexión e inténtalo de nuevo."}`, true);
+  } finally { button.disabled = false; }
+});
+document.querySelector("#cancelEdit").addEventListener("click", () => { resetForm(); setStatus(""); });
+form.querySelectorAll('input[name="errores"]').forEach(input => input.addEventListener("change", () => { if (input === tvError) syncTvNumber(); updateStatePreview(); }));
+[search, dateFrom, dateTo].forEach(input => input.addEventListener(input === search ? "input" : "change", render));
+statusFilterButtons.forEach(button => button.addEventListener("click", () => { activeStatusFilter = button.dataset.statusFilter; render(); }));
+document.querySelector("#clearFilters").addEventListener("click", () => { search.value = ""; activeStatusFilter = ""; dateFrom.value = ""; dateTo.value = ""; render(); });
+list.addEventListener("change", event => {
+  const input = event.target.closest("[data-correct-error]");
+  if (!input) return;
+  const record = records.find(item => item.id === input.dataset.recordId);
+  if (record) saveCorrectedError(record, input.dataset.correctError, input.checked, input);
+});
+list.addEventListener("click", async event => {
+  const editButton = event.target.closest("[data-edit]");
+  const deleteButton = event.target.closest("[data-delete]");
+  if (editButton) { beginEdit(records.find(record => record.id === editButton.dataset.edit)); return; }
+  if (!deleteButton) return;
+  const record = records.find(item => item.id === deleteButton.dataset.delete);
+  if (!record || !window.confirm(`¿Eliminar la evidencia de ${record.nombre}? Esta acción no se puede deshacer.`)) return;
+  try { await firebase.deleteEvidenceRecord(record.id); setStatus("Evidencia eliminada."); }
+  catch (error) { setStatus(error?.code === "permission-denied" ? "No tienes permiso para eliminar esta evidencia." : "No se pudo eliminar la evidencia.", true); }
+});
+window.addEventListener("message", event => {
+  if (event.data?.type === "INTERCOL_THEME") {
+    document.documentElement.dataset.theme = event.data.theme || "light";
+    Object.entries(event.data.variables || {}).forEach(([name, value]) => document.documentElement.style.setProperty(name, value));
+  }
+  if (event.data?.type !== "INTERCOL_AUTH_STATE") return;
+  if (stopSync) { stopSync(); stopSync = null; }
+  if (!event.data.user || !event.data.profile) {
+    advisor = null; records = []; resetForm(); render();
+    document.querySelector("#syncStatus").textContent = "Inicia sesión";
+    setStatus("Inicia sesión para consultar y guardar evidencias.", true);
+    return;
+  }
+  advisor = { uid:event.data.user.uid, nombre:event.data.profile.asesor || event.data.profile.usuario || "Asesor" };
+  form.elements.asesor.value = advisor.nombre;
+  document.querySelector("#syncStatus").textContent = "Sincronizado";
+  setStatus("Cargando evidencias…");
+  stopSync = firebase.subscribeEvidenceRecords(advisor.uid, items => { records = items; render(); setStatus(""); }, error => {
+    console.error("No se pudieron cargar evidencias:", error);
+    document.querySelector("#syncStatus").textContent = "Error de sincronización";
+    setStatus(error?.code === "permission-denied" ? "Firebase no autorizó la lectura. Revisa el permiso Ver en Evidencias para tu rol." : "No se pudieron cargar evidencias. Revisa tu conexión.", true);
+  });
+});
+window.parent.postMessage({ type:"INTERCOL_SECTION_READY" }, "*");
+new ResizeObserver(() => window.parent.postMessage({ type:"INTERCOL_SECTION_RESIZE", height:document.documentElement.scrollHeight }, "*")).observe(document.documentElement);
+form.elements.fechaCorreccion.value = localToday();
+syncTvNumber();
+render();

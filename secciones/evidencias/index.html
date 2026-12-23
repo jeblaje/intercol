@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evidencias · INTERCOL</title>
+  <link rel="stylesheet" href="style.css?v=20261222-evidencias-v3">
+</head>
+<body>
+  <main class="evidence-app">
+    <header class="page-heading">
+      <div><span class="eyebrow">CONTROL DE CALIDAD</span><h1>Evidencias</h1><p>Registra los errores detectados y da seguimiento a su corrección.</p></div>
+      <div class="sync-badge"><span></span><span id="syncStatus">Conectando</span></div>
+    </header>
+
+    <section class="summary-grid" aria-label="Resumen de evidencias">
+      <article class="summary-card"><span class="summary-icon">▧</span><div><span>Total registradas</span><strong id="totalCount">0</strong></div></article>
+      <article class="summary-card pending-card"><span class="summary-icon">!</span><div><span>Pendientes</span><strong id="pendingCount">0</strong></div></article>
+      <article class="summary-card progress-card"><span class="summary-icon">◷</span><div><span>En progreso</span><strong id="progressCount">0</strong></div></article>
+      <article class="summary-card corrected-card"><span class="summary-icon">✓</span><div><span>Corregidas</span><strong id="correctedCount">0</strong></div></article>
+    </section>
+
+    <section class="evidence-layout">
+      <section class="panel form-panel">
+        <header class="panel-heading"><div class="step-number">01</div><div><h2 id="formTitle">Nueva evidencia</h2><p>Completa los datos y marca los errores encontrados.</p></div></header>
+        <form id="evidenceForm" class="evidence-form">
+          <input type="hidden" name="recordId">
+          <div class="form-grid">
+            <label>Nombre<input name="nombre" autocomplete="name" required maxlength="120" placeholder="Nombre del cliente"></label>
+            <label>Cédula<input name="cedula" inputmode="numeric" required maxlength="30" placeholder="Número de cédula"></label>
+            <label class="span-2">Dirección<input name="direccion" required maxlength="180" placeholder="Dirección del servicio"></label>
+            <label>Barrio<input name="barrio" required maxlength="100" placeholder="Barrio"></label>
+            <label>Técnico<input name="tecnico" required maxlength="100" placeholder="Nombre del técnico"></label>
+            <label>Asesor<input name="asesor" readonly aria-readonly="true" placeholder="Se completa con tu sesión"></label>
+            <label>Estado automático<input name="estado" value="pendiente" readonly aria-readonly="true"></label>
+            <label>Fecha de corrección<input name="fechaCorreccion" type="date" required></label>
+          </div>
+
+          <fieldset class="error-fieldset">
+            <legend>Errores detectados</legend>
+            <div class="error-grid">
+              <label class="error-option"><input type="checkbox" name="errores" value="caja"><span>Caja</span></label>
+              <label class="error-option"><input type="checkbox" name="errores" value="puertos"><span>Puertos</span></label>
+              <label class="error-option"><input type="checkbox" name="errores" value="hoja-puerto"><span>Hoja de puerto</span></label>
+              <label class="error-option"><input type="checkbox" name="errores" value="casa"><span>Casa</span></label>
+              <label class="error-option"><input type="checkbox" name="errores" value="equipo"><span>Equipo</span></label>
+              <label class="error-option"><input id="tvError" type="checkbox" name="errores" value="tv"><span>TV</span></label>
+              <label class="error-option"><input type="checkbox" name="errores" value="serial"><span>Serial</span></label>
+              <label class="error-option"><input type="checkbox" name="errores" value="recibo"><span>Recibo</span></label>
+              <label class="error-option"><input type="checkbox" name="errores" value="direccion"><span>Dirección</span></label>
+              <label class="error-option"><input type="checkbox" name="errores" value="cedula"><span>Cédula</span></label>
+              <label class="error-option"><input type="checkbox" name="errores" value="en-progreso"><span>En progreso</span></label>
+            </div>
+            <label id="tvNumberWrap" class="tv-number" hidden>Número del TV<input name="numeroTv" maxlength="50" placeholder="Número o identificación del TV"></label>
+          </fieldset>
+          <label class="notes-field">Notas<textarea name="notas" rows="3" maxlength="1000" placeholder="Agrega contexto o detalles de la evidencia"></textarea></label>
+
+          <div class="form-actions"><button type="button" class="secondary-button" id="cancelEdit" hidden>Cancelar</button><button type="submit" class="primary-button" id="saveButton">Guardar evidencia</button></div>
+          <p id="formStatus" class="form-status" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="panel list-panel">
+        <header class="panel-heading list-heading"><div class="step-number">02</div><div class="list-title"><h2>Seguimiento de evidencias <span id="recordCount">0</span></h2><p>Consulta los errores registrados y su fecha de corrección.</p></div><button type="button" class="secondary-button" id="clearFilters">Limpiar</button></header>
+        <div class="list-toolbar"><input id="searchInput" type="search" placeholder="Buscar por nombre, cédula, barrio, técnico, error o nota"></div>
+        <div class="status-filters" role="group" aria-label="Filtrar evidencias por estado"><button type="button" data-status-filter="" aria-pressed="true" class="active">Todas</button><button type="button" data-status-filter="pendiente" aria-pressed="false">Pendiente</button><button type="button" data-status-filter="en_progreso" aria-pressed="false">En progreso</button><button type="button" data-status-filter="corregida" aria-pressed="false">Corregida</button></div>
+        <div class="date-filters"><label>Corrección desde<input id="dateFrom" type="date"></label><label>Corrección hasta<input id="dateTo" type="date"></label></div>
+        <p id="listStatus" class="list-status" role="status" aria-live="polite"></p>
+        <div id="recordList" class="record-list"></div>
+        <p id="emptyState" class="empty-state">Aún no hay evidencias registradas.</p>
+      </section>
+    </section>
+    <p class="privacy-note">Las evidencias se guardan en tu cuenta de asesor.</p>
+  </main>
+  <script src="script.js?v=20261222-evidencias-v8"></script>
+</body>
+</html>

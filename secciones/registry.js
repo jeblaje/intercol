@@ -63,6 +63,14 @@ window.INTERCOL_SECTIONS = [
     sidebarGroup: "personal"
   },
   {
+    id: "evidencias",
+    name: "Evidencias",
+    description: "Registra y revisa evidencias, errores detectados y fechas de corrección.",
+    icon: "▧",
+    path: "secciones/evidencias/index.html?v=20261222-evidencias-v5",
+    requiresAuth: true
+  },
+  {
     id: "cajas",
     name: "Cajas",
     description: "Consulta cada caja, su última verificación y el historial completo.",

@@ -47,6 +47,17 @@ service cloud.firestore {
       let advisorPath = /databases/$(database)/documents/asesores/$(request.auth.uid);
       return signedIn() && exists(advisorPath);
     }
+    function validEvidence(data) {
+      return data.keys().hasOnly(['nombre', 'cedula', 'direccion', 'barrio', 'tecnico', 'asesor', 'asesorUid', 'estado', 'fechaCorreccion', 'errores', 'erroresCorregidos', 'notas', 'numeroTv', 'creadoEn', 'actualizadoEn'])
+        && data.keys().hasAll(['nombre', 'cedula', 'direccion', 'barrio', 'tecnico', 'asesor', 'asesorUid', 'estado', 'fechaCorreccion', 'errores', 'erroresCorregidos', 'notas', 'creadoEn', 'actualizadoEn'])
+        && data.nombre is string && data.cedula is string && data.direccion is string
+        && data.barrio is string && data.tecnico is string && data.asesor is string
+        && data.asesorUid is string && data.estado in ['pendiente', 'en_progreso', 'corregida']
+        && data.fechaCorreccion is string && data.errores is list && data.erroresCorregidos is list && data.notas is string
+        && data.errores.hasOnly(['caja', 'puertos', 'hoja-puerto', 'casa', 'equipo', 'tv', 'serial', 'recibo', 'direccion', 'cedula', 'en-progreso'])
+        && data.erroresCorregidos.hasOnly(['caja', 'puertos', 'hoja-puerto', 'casa', 'equipo', 'tv', 'serial', 'recibo', 'direccion', 'cedula', 'en-progreso'])
+        && data.get('numeroTv', '') is string;
+    }
     function hasChatAccess() {
       let advisorPath = /databases/$(database)/documents/asesores/$(request.auth.uid);
       let roleId = exists(advisorPath) ? get(advisorPath).data.get('rol', 'asesor') : 'asesor';
@@ -315,6 +326,17 @@ service cloud.firestore {
       allow create: if signedIn() && (isSystemAdmin() || (hasSectionPermission('retiros-tv', 'crear') && request.resource.data.asesorCreadorUid == request.auth.uid));
       allow update: if signedIn() && (isSystemAdmin() || (resource.data.asesorCreadorUid == request.auth.uid && hasSectionPermission('retiros-tv', 'editar') && request.resource.data.asesorCreadorUid == request.auth.uid));
       allow delete: if signedIn() && (isSystemAdmin() || (resource.data.asesorCreadorUid == request.auth.uid && hasSectionPermission('retiros-tv', 'eliminar')));
+    }
+    match /evidencias/{evidenceId} {
+      allow read: if isSystemAdmin() || (signedIn() && resource.data.asesorUid == request.auth.uid && hasSectionPermission('evidencias', 'ver'));
+      allow create: if signedIn() && hasSectionPermission('evidencias', 'crear')
+        && (isSystemAdmin() || request.resource.data.asesorUid == request.auth.uid)
+        && validEvidence(request.resource.data);
+      allow update: if signedIn() && hasSectionPermission('evidencias', 'editar')
+        && (isSystemAdmin() || (resource.data.asesorUid == request.auth.uid && request.resource.data.asesorUid == request.auth.uid))
+        && validEvidence(request.resource.data);
+      allow delete: if signedIn() && hasSectionPermission('evidencias', 'eliminar')
+        && (isSystemAdmin() || resource.data.asesorUid == request.auth.uid);
     }
     match /clientes/{clientId} {
       allow read: if isRegisteredAdvisor();
