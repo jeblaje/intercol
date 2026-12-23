@@ -328,15 +328,15 @@ service cloud.firestore {
       allow delete: if signedIn() && (isSystemAdmin() || (resource.data.asesorCreadorUid == request.auth.uid && hasSectionPermission('retiros-tv', 'eliminar')));
     }
     match /evidencias/{evidenceId} {
-      allow read: if isSystemAdmin() || (signedIn() && resource.data.asesorUid == request.auth.uid && hasSectionPermission('evidencias', 'ver'));
+      allow read: if isRegisteredAdvisor();
       allow create: if signedIn() && hasSectionPermission('evidencias', 'crear')
         && (isSystemAdmin() || request.resource.data.asesorUid == request.auth.uid)
         && validEvidence(request.resource.data);
       allow update: if signedIn() && hasSectionPermission('evidencias', 'editar')
-        && (isSystemAdmin() || (resource.data.asesorUid == request.auth.uid && request.resource.data.asesorUid == request.auth.uid))
+        && (isSystemAdmin() || request.resource.data.asesorUid == resource.data.asesorUid)
         && validEvidence(request.resource.data);
       allow delete: if signedIn() && hasSectionPermission('evidencias', 'eliminar')
-        && (isSystemAdmin() || resource.data.asesorUid == request.auth.uid);
+        && isRegisteredAdvisor();
     }
     match /clientes/{clientId} {
       allow read: if isRegisteredAdvisor();

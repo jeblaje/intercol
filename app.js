@@ -85,6 +85,7 @@ function canViewSection(sectionId) {
   if (!section) return false;
   if (section.inheritsPermissionsFrom) return canViewSection(section.inheritsPermissionsFrom);
   if (sectionId === "clientes") return Boolean(state.currentUser && state.advisorProfile);
+  if (section.sharedWithAllAdvisors) return Boolean(state.currentUser && state.advisorProfile);
   if (!section.requiresAuth || state.systemAdmin || state.advisorProfile?.rol === "administrador") return true;
   return Boolean(state.currentUser && state.advisorProfile && state.sectionPermissions?.[sectionId]?.ver === true);
 }

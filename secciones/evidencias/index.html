@@ -30,7 +30,7 @@
             <label>Cédula<input name="cedula" inputmode="numeric" required maxlength="30" placeholder="Número de cédula"></label>
             <label class="span-2">Dirección<input name="direccion" required maxlength="180" placeholder="Dirección del servicio"></label>
             <label>Barrio<input name="barrio" required maxlength="100" placeholder="Barrio"></label>
-            <label>Técnico<input name="tecnico" required maxlength="100" placeholder="Nombre del técnico"></label>
+            <label>Técnico<input name="tecnico" list="technicianOptions" autocomplete="off" required maxlength="100" placeholder="Selecciona o escribe un técnico"><datalist id="technicianOptions"></datalist></label>
             <label>Asesor<input name="asesor" readonly aria-readonly="true" placeholder="Se completa con tu sesión"></label>
             <label>Estado automático<input name="estado" value="pendiente" readonly aria-readonly="true"></label>
             <label>Fecha de corrección<input name="fechaCorreccion" type="date" required></label>
@@ -70,8 +70,8 @@
         <p id="emptyState" class="empty-state">Aún no hay evidencias registradas.</p>
       </section>
     </section>
-    <p class="privacy-note">Las evidencias se guardan en tu cuenta de asesor.</p>
+    <p class="privacy-note">Las evidencias registradas son compartidas con todos los asesores.</p>
   </main>
-  <script src="script.js?v=20261222-evidencias-v8"></script>
+  <script src="script.js?v=20261222-evidencias-v9"></script>
 </body>
 </html>

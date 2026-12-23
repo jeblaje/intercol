@@ -8,12 +8,16 @@ const dateTo = document.querySelector("#dateTo");
 const tvError = document.querySelector("#tvError");
 const tvNumberWrap = document.querySelector("#tvNumberWrap");
 const tvNumber = form.elements.numeroTv;
+const technicianInput = form.elements.tecnico;
+const technicianOptions = document.querySelector("#technicianOptions");
 const errorLabels = { caja:"Caja", puertos:"Puertos", "hoja-puerto":"Hoja de puerto", casa:"Casa", equipo:"Equipo", tv:"TV", serial:"Serial", recibo:"Recibo", direccion:"Dirección", cedula:"Cédula", "en-progreso":"En progreso" };
 const statusLabels = { pendiente:"Pendiente", en_progreso:"En progreso", corregida:"Corregida" };
 let records = [];
 let advisor = null;
 let stopSync = null;
+let stopTechnicians = null;
 let editingId = "";
+let editingRecord = null;
 let editingCorrectedErrors = [];
 let activeStatusFilter = "";
 
@@ -43,11 +47,19 @@ function resetForm() {
   form.elements.estado.value = "pendiente";
   form.elements.fechaCorreccion.value = localToday();
   editingId = "";
+  editingRecord = null;
   editingCorrectedErrors = [];
   document.querySelector("#formTitle").textContent = "Nueva evidencia";
   document.querySelector("#saveButton").textContent = "Guardar evidencia";
   document.querySelector("#cancelEdit").hidden = true;
   syncTvNumber();
+}
+function renderTechnicianOptions(names) {
+  technicianOptions.replaceChildren(...names.map(name => {
+    const option = document.createElement("option");
+    option.value = name;
+    return option;
+  }));
 }
 function errorNames(record) { return (Array.isArray(record.errores) ? record.errores : []).map(key => errorLabels[key] || key); }
 function render() {
@@ -93,9 +105,11 @@ function render() {
 function beginEdit(record) {
   if (!record) return;
   editingId = record.id;
+  editingRecord = record;
   form.elements.recordId.value = record.id;
   ["nombre", "cedula", "direccion", "barrio", "tecnico", "estado", "fechaCorreccion"].forEach(key => { form.elements[key].value = record[key] || ""; });
-  form.elements.asesor.value = advisor?.nombre || record.asesor || "";
+  technicianInput.value = String(record.tecnico || "").toLocaleUpperCase("es");
+  form.elements.asesor.value = record.asesor || advisor?.nombre || "";
   const errors = Array.isArray(record.errores) ? record.errores : [];
   editingCorrectedErrors = Array.isArray(record.erroresCorregidos) ? [...record.erroresCorregidos] : [];
   form.querySelectorAll('input[name="errores"]').forEach(input => { input.checked = errors.includes(input.value); });
@@ -120,9 +134,9 @@ function collectData() {
   data.cedula = String(data.cedula || "").trim();
   data.direccion = String(data.direccion || "").trim();
   data.barrio = String(data.barrio || "").trim();
-  data.tecnico = String(data.tecnico || "").trim();
-  data.asesor = advisor.nombre;
-  data.asesorUid = advisor.uid;
+  data.tecnico = String(data.tecnico || "").trim().toLocaleUpperCase("es");
+  data.asesor = editingRecord?.asesor || advisor.nombre;
+  data.asesorUid = editingRecord?.asesorUid || advisor.uid;
   delete data.recordId;
   return data;
 }
@@ -204,8 +218,9 @@ window.addEventListener("message", event => {
   }
   if (event.data?.type !== "INTERCOL_AUTH_STATE") return;
   if (stopSync) { stopSync(); stopSync = null; }
+  if (stopTechnicians) { stopTechnicians(); stopTechnicians = null; }
   if (!event.data.user || !event.data.profile) {
-    advisor = null; records = []; resetForm(); render();
+    advisor = null; records = []; renderTechnicianOptions([]); resetForm(); render();
     document.querySelector("#syncStatus").textContent = "Inicia sesión";
     setStatus("Inicia sesión para consultar y guardar evidencias.", true);
     return;
@@ -214,11 +229,20 @@ window.addEventListener("message", event => {
   form.elements.asesor.value = advisor.nombre;
   document.querySelector("#syncStatus").textContent = "Sincronizado";
   setStatus("Cargando evidencias…");
-  stopSync = firebase.subscribeEvidenceRecords(advisor.uid, items => { records = items; render(); setStatus(""); }, error => {
+  stopSync = firebase.subscribeEvidenceRecords(items => { records = items; render(); setStatus(""); }, error => {
     console.error("No se pudieron cargar evidencias:", error);
     document.querySelector("#syncStatus").textContent = "Error de sincronización";
-    setStatus(error?.code === "permission-denied" ? "Firebase no autorizó la lectura. Revisa el permiso Ver en Evidencias para tu rol." : "No se pudieron cargar evidencias. Revisa tu conexión.", true);
+    setStatus(error?.code === "permission-denied" ? "Firebase bloqueó la lectura compartida. Publica las reglas actualizadas de Firestore." : "No se pudieron cargar evidencias. Revisa tu conexión.", true);
   });
+  if (firebase?.subscribeTechnicians) {
+    stopTechnicians = firebase.subscribeTechnicians(renderTechnicianOptions, error => console.warn("No se pudo cargar la lista compartida de técnicos:", error));
+  }
+});
+technicianInput.addEventListener("input", () => {
+  const start = technicianInput.selectionStart;
+  const end = technicianInput.selectionEnd;
+  technicianInput.value = technicianInput.value.toLocaleUpperCase("es");
+  technicianInput.setSelectionRange(start, end);
 });
 window.parent.postMessage({ type:"INTERCOL_SECTION_READY" }, "*");
 new ResizeObserver(() => window.parent.postMessage({ type:"INTERCOL_SECTION_RESIZE", height:document.documentElement.scrollHeight }, "*")).observe(document.documentElement);

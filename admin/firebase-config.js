@@ -271,7 +271,7 @@ function normalizeEvidenceData(data) {
     numeroTv: String(data.numeroTv || "")
   };
 }
-export function subscribeEvidenceRecords(uid, onChange, onError) { return onSnapshot(query(evidenceRecords, where("asesorUid", "==", uid)), snapshot => onChange(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))), onError); }
+export function subscribeEvidenceRecords(onChange, onError) { return onSnapshot(evidenceRecords, snapshot => onChange(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))), onError); }
 export function createEvidenceRecord(data) { return addDoc(evidenceRecords, { ...normalizeEvidenceData(data), creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp() }); }
 export function updateEvidenceRecord(id, data) { return updateDoc(doc(firestore, "evidencias", id), { ...normalizeEvidenceData(data), actualizadoEn: serverTimestamp() }); }
 export function deleteEvidenceRecord(id) { return deleteDoc(doc(firestore, "evidencias", id)); }
@@ -419,6 +419,17 @@ export function updateVerifiedBoxPorts(id, users) {
 }
 export function deleteVerifiedBox(id) { return deleteDoc(doc(firestore, "cajasVerificadas", id)); }
 export function subscribeVerifiedBoxes(onChange, onError) { return onSnapshot(verifiedBoxes, snapshot => onChange(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))), onError); }
+export function subscribeTechnicians(onChange, onError) {
+  let boxes = [];
+  let evidence = [];
+  const publish = () => {
+    const names = new Set([...boxes, ...evidence].map(record => String(record.tecnico || "").trim().toLocaleUpperCase("es")).filter(Boolean));
+    onChange([...names].sort((a, b) => a.localeCompare(b, "es")));
+  };
+  const stopBoxes = onSnapshot(verifiedBoxes, snapshot => { boxes = snapshot.docs.map(item => item.data()); publish(); }, onError);
+  const stopEvidence = onSnapshot(evidenceRecords, snapshot => { evidence = snapshot.docs.map(item => item.data()); publish(); }, onError);
+  return () => { stopBoxes(); stopEvidence(); };
+}
 export function subscribeBoxLocationOptions(kind, onChange, onError) {
   const source = kind === "barrio" ? boxNeighborhoods : kind === "zona" ? boxZones : null;
   if (!source) throw new Error("Catálogo de ubicación desconocido.");
@@ -584,6 +595,6 @@ export function saveAdjustmentZones(zones) {
     .filter(zone => zone.nombre && Number.isFinite(zone.valor) && zone.valor > 0);
   return setDoc(adjustmentZonesConfig, { zonas: cleanZones, actualizadoEn: serverTimestamp() });
 }
-window.INTERCOL_FIREBASE = { app: firebaseApp, db: firestore, auth, observeAuth, getAdvisorProfile, listAdvisorProfiles, listAdvisorAccounts, updateAdvisorAccount, getAdvisorSectionPermissions, listAdvisorSectionPermissions, saveAdvisorSectionPermissions, getAdvisorRolePermissions, listAdvisorRoles, ensureAdvisorRole, deleteAdvisorRole, saveAdvisorRole, assignAdvisorRole, registerAdvisor, signInAdvisor, sendAdvisorPasswordReset, setAdvisorRecoveryEmail, changeAdvisorPassword, signOutAdvisor, subscribeChatDirectory, subscribeChatConversations, subscribeChatMessages, ensureChatAdvisorProfile, seedChatDirectoryForExistingAdvisors, createChatConversationAndSend, markChatConversationRead, updateChatAdvisorPresence, updateChatTyping, subscribeTemporaryMessages, createTemporaryMessage, updateTemporaryMessage, deleteTemporaryMessage, subscribePaymentNotifications, createPaymentNotification, updatePaymentNotification, setPaymentNotificationReviewed, deletePaymentNotification, subscribeRetiredRecords, createRetiredRecord, updateRetiredRecord, deleteRetiredRecord, subscribeTvRetirementRecords, createTvRetirementRecord, updateTvRetirementRecord, deleteTvRetirementRecord, subscribeEvidenceRecords, createEvidenceRecord, updateEvidenceRecord, deleteEvidenceRecord, createVerifiedBox, updateVerifiedBox, updateVerifiedBoxPorts, deleteVerifiedBox, subscribeVerifiedBoxes, subscribeBoxLocationOptions, findClientByCedula, createClient, subscribeClients, updateClientProfile, subscribeClientProcesses, createClientProcess, updateClientProcess, completeClientProfileStep, deleteClientProcess, subscribePublicSupportConfig, savePublicSupportConfig, subscribeAdjustmentZones, saveAdjustmentZones };
+window.INTERCOL_FIREBASE = { app: firebaseApp, db: firestore, auth, observeAuth, getAdvisorProfile, listAdvisorProfiles, listAdvisorAccounts, updateAdvisorAccount, getAdvisorSectionPermissions, listAdvisorSectionPermissions, saveAdvisorSectionPermissions, getAdvisorRolePermissions, listAdvisorRoles, ensureAdvisorRole, deleteAdvisorRole, saveAdvisorRole, assignAdvisorRole, registerAdvisor, signInAdvisor, sendAdvisorPasswordReset, setAdvisorRecoveryEmail, changeAdvisorPassword, signOutAdvisor, subscribeChatDirectory, subscribeChatConversations, subscribeChatMessages, ensureChatAdvisorProfile, seedChatDirectoryForExistingAdvisors, createChatConversationAndSend, markChatConversationRead, updateChatAdvisorPresence, updateChatTyping, subscribeTemporaryMessages, createTemporaryMessage, updateTemporaryMessage, deleteTemporaryMessage, subscribePaymentNotifications, createPaymentNotification, updatePaymentNotification, setPaymentNotificationReviewed, deletePaymentNotification, subscribeRetiredRecords, createRetiredRecord, updateRetiredRecord, deleteRetiredRecord, subscribeTvRetirementRecords, createTvRetirementRecord, updateTvRetirementRecord, deleteTvRetirementRecord, subscribeEvidenceRecords, createEvidenceRecord, updateEvidenceRecord, deleteEvidenceRecord, createVerifiedBox, updateVerifiedBox, updateVerifiedBoxPorts, deleteVerifiedBox, subscribeVerifiedBoxes, subscribeTechnicians, subscribeBoxLocationOptions, findClientByCedula, createClient, subscribeClients, updateClientProfile, subscribeClientProcesses, createClientProcess, updateClientProcess, completeClientProcessStep, deleteClientProcess, subscribePublicSupportConfig, savePublicSupportConfig, subscribeAdjustmentZones, saveAdjustmentZones };
 window.dispatchEvent(new Event("intercol-firebase-ready"));
 
