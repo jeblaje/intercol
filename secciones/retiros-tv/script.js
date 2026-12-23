@@ -5,6 +5,8 @@ const search = document.querySelector('#search');
 const filter = document.querySelector('#filter');
 const createdFrom = document.querySelector('#createdFrom');
 const createdTo = document.querySelector('#createdTo');
+const retirementFrom = document.querySelector('#retirementFrom');
+const retirementTo = document.querySelector('#retirementTo');
 let rows = [];
 let advisor = null;
 let editing = '';
@@ -46,13 +48,18 @@ function render() {
   const status = filter.value;
   const from = createdFrom.value;
   const to = createdTo.value;
+  const fromRetirement = retirementFrom.value;
+  const toRetirement = retirementTo.value;
   const items = rows.filter(record => {
     const createdDate = recordDateKey(record);
+    const retirementDate = String(record.fechaRetiro || '').slice(0, 10);
     const matchesQuery = !query || Object.entries(record).some(([key, value]) => key !== 'creadoEn' && String(value ?? '').toLocaleLowerCase('es').includes(query));
     return (!status || record.estado === status)
       && matchesQuery
       && (!from || (createdDate && createdDate >= from))
-      && (!to || (createdDate && createdDate <= to));
+      && (!to || (createdDate && createdDate <= to))
+      && (!fromRetirement || (retirementDate && retirementDate >= fromRetirement))
+      && (!toRetirement || (retirementDate && retirementDate <= toRetirement));
   });
   document.querySelector('#count').textContent = items.length;
   list.innerHTML = items.map(record => `<article class="tv-row"><div><strong class="tv-name">${esc(record.nombre)}</strong><span class="badge">${esc(names[record.estado] || record.estado || 'Sin estado')}</span><div class="tv-meta">Cédula: ${esc(record.cedula)} · Asesor: ${esc(record.asesorCreador || 'Sin asesor')}</div><div class="tv-meta">Registrado en sistema: ${esc(formatDateTime(record.creadoEn))}</div><div class="tv-meta">Fecha de retiro: ${esc(formatRetirementDate(record.fechaRetiro))}</div><div class="tv-meta">Autorizó: ${esc(record.asesorAutoriza || 'Sin registrar')} · Ticket: ${esc(record.ticket || 'Sin ticket')}</div><div class="tv-comment">${esc(record.comentarios)}</div></div><div><div class="tv-links"><a target="_blank" rel="noopener" href="https://wisphub.net/clientes/ver/${encodeURIComponent(record.cedula || '')}@cibercitywisp/#retab4">Tickets</a>${record.ticket ? `<a target="_blank" rel="noopener" href="https://wisphub.net/tickets/ver/${encodeURIComponent(record.ticket)}/">Ticket</a>` : ''}</div><div class="tv-actions"><button data-edit="${esc(record.id)}">Editar</button><button class="delete" data-del="${esc(record.id)}">Eliminar</button></div></div></article>`).join('');
@@ -110,11 +117,15 @@ search.addEventListener('input', render);
 filter.addEventListener('change', render);
 createdFrom.addEventListener('change', render);
 createdTo.addEventListener('change', render);
+retirementFrom.addEventListener('change', render);
+retirementTo.addEventListener('change', render);
 document.querySelector('#clearSearch').addEventListener('click', () => {
   search.value = '';
   filter.value = '';
   createdFrom.value = '';
   createdTo.value = '';
+  retirementFrom.value = '';
+  retirementTo.value = '';
   render();
 });
 

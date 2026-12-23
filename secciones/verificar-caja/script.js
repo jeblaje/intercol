@@ -484,15 +484,14 @@ function applyLatestVerification(box, { confirmReplace = false } = {}) {
 
 function findBoxMatches(number, zone) {
   const numberQuery = normalizedBoxNumber(number);
-  const zoneQuery = normalizedBoxLocation(zone);
+  const zoneQuery = normalizedBoxZone(zone);
   if (!numberQuery || !zoneQuery) return [];
 
   const grouped = new Map();
   verifiedBoxes.forEach(box => {
     const boxNumber = normalizedBoxNumber(box.numeroCaja);
     const boxZone = normalizedBoxZone(box.zona);
-    if (!boxNumber) return;
-    if (!boxNumber.includes(numberQuery) && !numberQuery.includes(boxNumber)) return;
+    if (!boxNumber.startsWith(numberQuery) || boxZone !== zoneQuery) return;
 
     const score = (boxNumber === numberQuery ? 4 : 0) + (boxZone === zoneQuery ? 4 : 0)
       + (boxNumber.startsWith(numberQuery) || numberQuery.startsWith(boxNumber) ? 2 : 0)
@@ -505,8 +504,9 @@ function findBoxMatches(number, zone) {
     }
   });
   return [...grouped.values()]
-    .sort((a, b) => b.score - a.score || timestampMillis(b.box.creadoEn) - timestampMillis(a.box.creadoEn))
-    .slice(0, 8)
+    .sort((a, b) => b.score - a.score
+      || normalizedBoxNumber(a.box.numeroCaja).length - normalizedBoxNumber(b.box.numeroCaja).length
+      || timestampMillis(b.box.creadoEn) - timestampMillis(a.box.creadoEn))
     .map(item => item.box);
 }
 
@@ -523,7 +523,7 @@ function renderBoxMatches(matches) {
   header.className = "box-match-header";
   const heading = document.createElement("p");
   heading.className = "box-match-heading";
-  heading.textContent = `Cajas parecidas (${matches.length}) · selecciona una para cargar sus datos`;
+  heading.textContent = `Coincidencias por número y zona (${matches.length})`;
   header.append(heading);
   boxMatches.append(header);
   matches.forEach(box => {
@@ -605,10 +605,10 @@ function lookupExistingBox() {
       setBoxLookupStatus("Esta ficha histórica no tenía barrio ni zona. Se conserva como base; al guardar, el historial quedará vinculado a la ubicación que indiques.", "latest");
       return;
     }
-    setBoxLookupStatus(sameNumber.length ? `Hay ${sameNumber.length} registro(s) con este número, pero la zona no coincide con “${data.zona}”.` : "No encontramos cajas parecidas en esta zona; al guardar se registrará como caja nueva.", "new");
+    setBoxLookupStatus(sameNumber.length ? `Hay ${sameNumber.length} registro(s) con este número, pero la zona no coincide con “${data.zona}”.` : `No encontramos cajas cuyo número empiece por ${number} en la zona “${data.zona}”; al guardar se registrará como caja nueva.`, "new");
     return;
   }
-  setBoxLookupStatus(`Encontramos ${matches.length} posible(s) para la caja ${number}. Compara la zona y selecciona la que corresponda; se cargará su última verificación.`);
+  setBoxLookupStatus(`Encontramos ${matches.length} caja(s) cuyo número empieza por ${number} en la zona “${data.zona}”. Selecciona la que corresponda para cargar sus datos.`);
 }
 
 async function saveVerifiedBox() {
