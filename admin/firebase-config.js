@@ -558,7 +558,7 @@ export function updateClientProcess(id, { informacion, pasos, pasosVerificados, 
   if (completadoEn !== undefined) changes.completadoEn = completadoEn;
   return updateDoc(doc(firestore, "procesosClientes", id), changes);
 }
-export function completeClientProfileStep({ clientId, processId, profile, informacion, pasos, pasosVerificados, estado }) {
+export function completeClientProcessStep({ clientId, processId, profile, informacion, pasos, pasosVerificados, estado }) {
   const batch = writeBatch(firestore);
   batch.update(doc(firestore, "clientes", clientId), { ...cleanClientProfile(profile), actualizadoEn: serverTimestamp() });
   batch.update(doc(firestore, "procesosClientes", processId), {

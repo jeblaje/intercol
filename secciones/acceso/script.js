@@ -44,11 +44,33 @@ function readableError(error) {
   const messages = { "auth/email-already-in-use": "Ese correo ya está registrado.", "auth/invalid-credential": "El usuario/correo o la contraseña no son correctos.", "auth/user-not-found": "No hay una cuenta asociada a ese correo. Las cuentas antiguas deben registrar primero un correo real.", "auth/weak-password": "La contraseña debe tener al menos 6 caracteres.", "auth/operation-not-allowed": "Activa el proveedor Correo electrónico/contraseña en Firebase Authentication.", "auth/configuration-not-found": "Firebase Authentication no está inicializado o no tiene proveedor activo. Entra a Firebase > Authentication > Comenzar y activa Correo electrónico/contraseña.", "auth/network-request-failed": "No hay conexión con Firebase. Revisa internet e inténtalo de nuevo.", "auth/requires-recent-login": "Por seguridad, cierra sesión e inicia nuevamente antes de cambiar el correo.", "permission-denied": "Firebase no permite guardar el perfil. Revisa las reglas de la colección asesores." };
   return messages[error.code] || error.message || "No se pudo completar la operación.";
 }
+function waitForFirebase(timeout = 12000) {
+  if (window.parent.INTERCOL_FIREBASE) return Promise.resolve(window.parent.INTERCOL_FIREBASE);
+  if (window.parent.__INTERCOL_FIREBASE_LOAD_ERROR) return Promise.resolve(null);
+  return new Promise(resolve => {
+    const finish = () => {
+      window.parent.removeEventListener("intercol-firebase-ready", onReady);
+      window.parent.removeEventListener("intercol-firebase-load-error", onError);
+      resolve(window.parent.INTERCOL_FIREBASE || null);
+    };
+    const onReady = () => finish();
+    const onError = () => finish();
+    window.parent.addEventListener("intercol-firebase-ready", onReady, { once: true });
+    window.parent.addEventListener("intercol-firebase-load-error", onError, { once: true });
+    window.setTimeout(finish, timeout);
+  });
+}
 form.addEventListener("submit", async event => {
   event.preventDefault();
-  const firebase = window.parent.INTERCOL_FIREBASE;
-  if (!firebase) { status.textContent = "No se pudo conectar con Firebase. Recarga la página."; status.classList.add("error"); return; }
-  submit.disabled = true; status.classList.remove("error"); status.textContent = "Conectando…";
+  submit.disabled = true; status.classList.remove("error"); status.textContent = "Conectando con Firebase…";
+  const firebase = await waitForFirebase();
+  if (!firebase) {
+    const loadError = window.parent.__INTERCOL_FIREBASE_LOAD_ERROR;
+    status.textContent = loadError
+      ? `${loadError} Comparte este mensaje para identificar la causa.`
+      : "Firebase no respondió después de 12 segundos. Comprueba tu conexión a internet e inténtalo de nuevo.";
+    status.classList.add("error"); submit.disabled = false; return;
+  }
   try {
     if (mode === "reset") {
       await firebase.sendAdvisorPasswordReset(form.elements.username.value.trim());

@@ -1,6 +1,13 @@
 const THEME_KEY = "intercol_theme_v2";
 const VIEW_KEY = "intercol_active_view_v1";
 
+window.addEventListener("error", event => {
+  if (event.target instanceof HTMLScriptElement && event.target.type === "module") {
+    window.__INTERCOL_FIREBASE_LOAD_ERROR = "No se pudo cargar el módulo de Firebase o una de sus dependencias.";
+    console.error("Falló la carga del módulo de Firebase:", event.target.src || event.message);
+  }
+}, true);
+
 
 const state = {
   sections: Array.isArray(window.INTERCOL_SECTIONS) ? window.INTERCOL_SECTIONS : [],

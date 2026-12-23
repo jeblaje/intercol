@@ -26,7 +26,7 @@ window.INTERCOL_SECTIONS = [
     name: "Iniciar sesión / Registrarse",
     description: "Accede con tu cuenta de asesor o crea una cuenta.",
     icon: "♙",
-    path: "secciones/acceso/index.html",
+    path: "secciones/acceso/index.html?v=20261223-firebase-wait-v1",
     hideFromLists: true
   },
   {

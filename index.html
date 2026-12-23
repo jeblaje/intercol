@@ -81,9 +81,16 @@
     </main>
   </div>
 
-  <script src="secciones/registry.js?v=20261222-evidencias-v6"></script>
-  <script src="app.js?v=20261222-evidencias-compartidas-v1"></script>
-  <script type="module" src="admin/firebase-config.js?v=20261222-tecnicos-v1"></script>
+  <script src="secciones/registry.js?v=20261223-firebase-wait-v1"></script>
+  <script src="app.js?v=20261223-firebase-diagnostic-v1"></script>
+  <script type="module">
+    import("./admin/firebase-config.js?v=20261223-firebase-diagnostic-v2").catch(error => {
+      const detail = `No se pudo inicializar Firebase: ${error?.message || error}`;
+      window.__INTERCOL_FIREBASE_LOAD_ERROR = detail;
+      console.error(detail, error);
+      window.dispatchEvent(new CustomEvent("intercol-firebase-load-error", { detail }));
+    });
+  </script>
 </body>
 </html>
 
