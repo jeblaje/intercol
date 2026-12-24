@@ -41,7 +41,7 @@ window.INTERCOL_SECTIONS = [
     name: "Verificar Caja",
     description: "Herramienta para verificar y cuadrar la caja.",
     icon: "✓",
-    path: "secciones/verificar-caja/index.html?v=20261019-reconexion-cuatro-tareas",
+    path: "secciones/verificar-caja/index.html?v=20261224-hoja-cajas-v2",
     requiresAuth: true
   },
   {
