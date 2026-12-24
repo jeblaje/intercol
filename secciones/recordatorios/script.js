@@ -48,7 +48,7 @@ function edit(record) {
     form.elements[key].value = record[key] || (key === "medio" ? "chat" : "");
   });
   form.elements.fechaNotificacion.value = localInput(record.fechaNotificacion);
-  form.elements.asesor.value = advisor?.nombre || "";
+  form.elements.asesor.value = record.asesor || advisor?.nombre || "";
   document.querySelector("#formTitle").textContent = "Editar recordatorio";
   document.querySelector("#save").textContent = "Guardar cambios";
   document.querySelector("#cancelEdit").hidden = false;
@@ -81,7 +81,7 @@ function render() {
   });
   list.replaceChildren();
   if (listState !== "ready") return;
-  if (!visible.length) { list.append(element("p", "empty", records.length ? "No hay coincidencias." : "Aún no tienes recordatorios.")); return; }
+  if (!visible.length) { list.append(element("p", "empty", records.length ? "No hay coincidencias." : "Aún no hay recordatorios.")); return; }
   visible.forEach(record => {
     const card = element("article", "reminder-card");
     const header = element("div", "card-heading");
@@ -92,6 +92,7 @@ function render() {
     card.append(element("p", due ? "due" : "meta", (due ? "Para recordar · " : "Aviso · ") + format(record.fechaNotificacion)));
     if (record.tipo !== "interno") card.append(element("p", "meta", [record.cedula && "Cédula " + record.cedula, record.telefono, record.medio].filter(Boolean).join(" · ")));
     card.append(element("p", "description", record.descripcion || ""));
+    card.append(element("p", "meta", "Asesor · " + (record.asesor || "Sin identificar")));
     if (record.tecnico) card.append(element("p", "meta", "Técnico · " + record.tecnico));
     if (record.ayudas) card.append(element("p", "meta", "Ayudas · " + record.ayudas));
     const actions = element("div", "card-actions");
@@ -100,7 +101,22 @@ function render() {
     select.value = record.estado;
     select.addEventListener("change", () => changeStatus(record, select));
     const button = element("button", "secondary", "Editar"); button.type = "button"; button.addEventListener("click", () => edit(record));
-    actions.append(select, button); card.append(actions); list.append(card);
+    const remove = element("button", "secondary delete-reminder", "Eliminar");
+    remove.type = "button";
+    remove.addEventListener("click", async () => {
+      if (!window.confirm("¿Eliminar este recordatorio? Esta acción no se puede deshacer.")) return;
+      remove.disabled = true;
+      listStatus.textContent = "Eliminando recordatorio…";
+      try {
+        await firebase.deleteReminder(record.id);
+        if (editingId === record.id) reset();
+        listStatus.textContent = "Recordatorio eliminado.";
+      } catch (error) {
+        listStatus.textContent = errorText(error);
+        remove.disabled = false;
+      }
+    });
+    actions.append(select, button, remove); card.append(actions); list.append(card);
   });
 }
 function readReminderData() {
@@ -164,9 +180,9 @@ window.addEventListener("message", event => {
   stopSync?.(); stopTechnicians?.(); stopSync = stopTechnicians = null;
   advisor = event.data.user && event.data.profile ? { uid:event.data.user.uid, nombre:event.data.profile.asesor || event.data.profile.usuario || "Asesor" } : null;
   records = []; listState = "loading"; reset(); render();
-  if (!advisor || !firebase?.subscribeReminders) { listState = "unavailable"; listStatus.textContent = "Inicia sesión para consultar tus recordatorios."; return; }
+  if (!advisor || !firebase?.subscribeSharedReminders) { listState = "unavailable"; listStatus.textContent = "Inicia sesión para consultar los recordatorios."; return; }
   listStatus.textContent = "Cargando recordatorios…";
-  stopSync = firebase.subscribeReminders(advisor.uid, items => { records = items; listState = "ready"; listStatus.textContent = ""; render(); }, error => { listState = "error"; listStatus.textContent = errorText(error); render(); });
+  stopSync = firebase.subscribeSharedReminders(items => { records = items; listState = "ready"; listStatus.textContent = ""; render(); }, error => { listState = "error"; listStatus.textContent = errorText(error); render(); });
   stopTechnicians = firebase.subscribeTechnicians(names => {
     const options = document.querySelector("#technicianOptions"); options.replaceChildren();
     names.forEach(name => { const option = element("option"); option.value = name; options.append(option); });

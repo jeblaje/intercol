@@ -240,11 +240,17 @@ const reminders = collection(firestore, "recordatorios");
 export function subscribeReminders(uid, onChange, onError) {
   return onSnapshot(query(reminders, where("asesorUid", "==", uid)), snapshot => onChange(snapshot.docs.map(item => ({ id:item.id, ...item.data() }))), onError);
 }
+export function subscribeSharedReminders(onChange, onError) {
+  return onSnapshot(reminders, snapshot => onChange(snapshot.docs.map(item => ({ id:item.id, ...item.data() }))), onError);
+}
 export function saveReminder(id, data) {
   const user = auth.currentUser;
   if (!user) return Promise.reject(new Error("Inicia sesión para guardar el recordatorio."));
   const record = { ...data, asesorUid:user.uid, actualizadoEn:serverTimestamp() };
-  if (id) return updateDoc(doc(reminders, id), record);
+  if (id) {
+    const { asesor, asesorUid, ...changes } = data;
+    return updateDoc(doc(reminders, id), { ...changes, actualizadoEn:serverTimestamp() });
+  }
   return addDoc(reminders, { ...record, creadoEn:serverTimestamp() });
 }
 export function deleteReminder(id) { return deleteDoc(doc(reminders, id)); }
@@ -808,6 +814,7 @@ window.INTERCOL_FIREBASE.completeClientProfileStep = completeClientProcessStep;
 window.INTERCOL_FIREBASE.canonicalizeTechnician = canonicalizeTechnician;
 window.INTERCOL_FIREBASE.subscribeAdvisorOptions = subscribeAdvisorOptions;
 window.INTERCOL_FIREBASE.subscribeReminders = subscribeReminders;
+window.INTERCOL_FIREBASE.subscribeSharedReminders = subscribeSharedReminders;
 window.INTERCOL_FIREBASE.saveReminder = saveReminder;
 window.INTERCOL_FIREBASE.deleteReminder = deleteReminder;
 window.INTERCOL_FIREBASE.listManagedTechnicians = listManagedTechnicians;

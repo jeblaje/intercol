@@ -11,7 +11,7 @@ window.INTERCOL_SECTIONS = [
     name: "Recordatorios",
     description: "Agenda compromisos y recibe avisos para darles seguimiento.",
     icon: "◴",
-    path: "secciones/recordatorios/index.html?v=2",
+    path: "secciones/recordatorios/index.html?v=4",
     requiresAuth: true
   },
   {
