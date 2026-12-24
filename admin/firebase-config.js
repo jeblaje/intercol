@@ -2,7 +2,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, verifyBeforeUpdateEmail, updatePassword, sendPasswordResetEmail, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, getFirestore, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where, setDoc, writeBatch, orderBy, limit } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, getFirestore, onSnapshot, query, runTransaction, serverTimestamp, Timestamp, updateDoc, where, setDoc, writeBatch, orderBy, limit } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 export const firebaseConfig = { apiKey: "AIzaSyDK0tK8yptJYD8R6f0VkoiyW2Lekl9KKAQ", authDomain: "intercol-784d9.firebaseapp.com", projectId: "intercol-784d9", storageBucket: "intercol-784d9.firebasestorage.app", messagingSenderId: "380146455867", appId: "1:380146455867:web:2d3b17e736f16ce88a931e" };
 export const firebaseApp = initializeApp(firebaseConfig);
 export const firestore = getFirestore(firebaseApp);
@@ -271,9 +271,57 @@ function normalizeEvidenceData(data) {
     numeroTv: String(data.numeroTv || "")
   };
 }
-export function subscribeEvidenceRecords(onChange, onError) { return onSnapshot(evidenceRecords, snapshot => onChange(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))), onError); }
-export function createEvidenceRecord(data) { return addDoc(evidenceRecords, { ...normalizeEvidenceData(data), creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp() }); }
-export function updateEvidenceRecord(id, data) { return updateDoc(doc(firestore, "evidencias", id), { ...normalizeEvidenceData(data), actualizadoEn: serverTimestamp() }); }
+const evidenceNotesPrefix = "INTERCOL_EVIDENCIA_V1\n";
+const evidenceHistoryFields = ["nombre", "cedula", "direccion", "barrio", "tecnico", "estado", "fechaCorreccion", "errores", "erroresCorregidos", "notas", "numeroTv"];
+function unpackEvidence(data) {
+  const raw = String(data.notas || "");
+  if (raw.startsWith(evidenceNotesPrefix)) {
+    try {
+      const stored = JSON.parse(raw.slice(evidenceNotesPrefix.length));
+      if (typeof stored.notas === "string" && Array.isArray(stored.historial)) return { ...data, notas: stored.notas, historial: stored.historial };
+    } catch { /* Preserve legacy notes if the stored value cannot be read. */ }
+  }
+  return { ...data, notas: raw, historial: [] };
+}
+function packEvidenceNotes(notas, historial) { return evidenceNotesPrefix + JSON.stringify({ notas: String(notas || ""), historial }); }
+function evidenceHistoryEntry(actor, action, changes) {
+  return { uid: auth.currentUser?.uid || "", asesor: String(actor || "Asesor"), fecha: new Date().toISOString(), accion: action, cambios: changes };
+}
+function evidenceChanges(before, after) {
+  return evidenceHistoryFields.filter(key => JSON.stringify(before[key] ?? "") !== JSON.stringify(after[key] ?? ""))
+    .map(key => ({ campo: key, antes: before[key] ?? "", despues: after[key] ?? "" }));
+}
+export function subscribeEvidenceRecords(onChange, onError) { return onSnapshot(evidenceRecords, snapshot => onChange(snapshot.docs.map(item => ({ id: item.id, ...unpackEvidence(item.data()) }))), onError); }
+export function createEvidenceRecord(data, actor) {
+  const clean = normalizeEvidenceData(data);
+  const history = [evidenceHistoryEntry(actor, "creada", [])];
+  return addDoc(evidenceRecords, { ...clean, notas: packEvidenceNotes(clean.notas, history), creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp() });
+}
+export function updateEvidenceRecord(id, data, actor, correction) {
+  const reference = doc(firestore, "evidencias", id);
+  return runTransaction(firestore, async transaction => {
+    const snapshot = await transaction.get(reference);
+    if (!snapshot.exists()) throw new Error("La evidencia ya no existe.");
+    const current = unpackEvidence(snapshot.data());
+    let changes;
+    if (correction) {
+      const errors = Array.isArray(current.errores) ? current.errores : [];
+      const corrected = new Set(Array.isArray(current.erroresCorregidos) ? current.erroresCorregidos : []);
+      if (correction.checked) corrected.add(correction.key); else corrected.delete(correction.key);
+      const completed = errors.filter(key => corrected.has(key));
+      changes = { erroresCorregidos: completed, estado: !completed.length ? "pendiente" : completed.length === errors.length ? "corregida" : "en_progreso" };
+    } else changes = normalizeEvidenceData(data);
+    const next = { ...current, ...changes };
+    const differences = evidenceChanges(current, next);
+    if (!differences.length) return;
+    const history = [...current.historial];
+    if (!history.length && current.creadoEn?.toDate) {
+      history.push({ uid:current.asesorUid || "", asesor:current.asesor || "Asesor", fecha:current.creadoEn.toDate().toISOString(), accion:"creada", cambios:[] });
+    }
+    history.push(evidenceHistoryEntry(actor, "actualizada", differences));
+    transaction.update(reference, { ...changes, notas: packEvidenceNotes(next.notas, history), actualizadoEn: serverTimestamp() });
+  });
+}
 export function deleteEvidenceRecord(id) { return deleteDoc(doc(firestore, "evidencias", id)); }
 export async function updatePaymentNotification(id, { customerName, customerId, notificationDate }) {
   const existing = await getDoc(doc(firestore, "notificacionesPago", id));

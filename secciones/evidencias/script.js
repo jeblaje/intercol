@@ -20,6 +20,8 @@ let editingId = "";
 let editingRecord = null;
 let editingCorrectedErrors = [];
 let activeStatusFilter = "";
+const openHistories = new Set();
+const historyFieldLabels = { nombre:"Nombre", cedula:"Cédula", direccion:"Dirección", barrio:"Barrio", tecnico:"Técnico", estado:"Estado", fechaCorreccion:"Fecha de corrección", errores:"Errores", erroresCorregidos:"Errores corregidos", notas:"Notas", numeroTv:"Número de TV" };
 
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
 const localToday = () => { const date = new Date(); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -62,6 +64,30 @@ function renderTechnicianOptions(names) {
   }));
 }
 function errorNames(record) { return (Array.isArray(record.errores) ? record.errores : []).map(key => errorLabels[key] || key); }
+function historyDate(value) {
+  const date = value?.toDate ? value.toDate() : new Date(value);
+  return Number.isNaN(date.getTime()) ? "Fecha desconocida" : new Intl.DateTimeFormat("es-CO", { dateStyle:"medium", timeStyle:"short" }).format(date);
+}
+function historyValue(value) {
+  if (Array.isArray(value)) return value.map(item => errorLabels[item] || item).join(", ") || "Sin valor";
+  return String(value ?? "").trim() || "Sin valor";
+}
+function historyMarkup(record) {
+  const entries = Array.isArray(record.historial) ? [...record.historial] : [];
+  if (!entries.length && record.creadoEn) entries.push({ accion:"creada", asesor:record.asesor, fecha:record.creadoEn, cambios:[] });
+  const rows = entries.reverse().map(entry => {
+    const changes = (Array.isArray(entry.cambios) ? entry.cambios : []).map(change => `<li><strong>${escapeHtml(historyFieldLabels[change.campo] || change.campo)}</strong> · ${escapeHtml(historyValue(change.antes))} → ${escapeHtml(historyValue(change.despues))}</li>`).join("");
+    return `<li><strong>${escapeHtml(entry.asesor || "Asesor")}</strong> · ${escapeHtml(historyDate(entry.fecha))} · ${entry.accion === "creada" ? "Creó la evidencia" : "Actualizó la evidencia"}${changes ? `<ul>${changes}</ul>` : ""}</li>`;
+  }).join("");
+  return `<details class="evidence-history" data-history="${escapeHtml(record.id)}"${openHistories.has(record.id) ? " open" : ""}><summary>Historial de cambios (${entries.length})</summary>${rows ? `<ol>${rows}</ol>` : '<p>No hay cambios anteriores registrados.</p>'}</details>`;
+}
+function evidenceLinks(record) {
+  const id = encodeURIComponent(String(record.cedula || "").trim());
+  if (!id) return "";
+  const customer = `https://wisphub.net/clientes/ver/${id}@cibercitywisp/`;
+  const links = [[`https://intercolwisp.smartolt.com/onu/configured?free_text=${id}&sort_by=id&sort_order=desc`, "Equipo en SmartOLT"], [`${customer}#retab4`, "Tickets en Wisphub"], [`${customer}#retab3`, "Historial de pago"], [customer, "Ver cliente"]];
+  return `<nav class="evidence-links" aria-label="Enlaces del cliente">${links.map(([url, label]) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)} ↗</a>`).join("")}</nav>`;
+}
 function render() {
   const term = normalized(search.value);
   const wanted = activeStatusFilter;
@@ -95,7 +121,7 @@ function render() {
       return `<label class="todo-error${done ? " is-corrected" : ""}"><input type="checkbox" data-correct-error="${escapeHtml(key)}" data-record-id="${escapeHtml(record.id)}"${done ? " checked" : ""}><span>${escapeHtml(errorLabels[key] || key)}${key === "tv" && record.numeroTv ? ` · N.º ${escapeHtml(record.numeroTv)}` : ""}</span></label>`;
     }).join("");
     const notes = String(record.notas || "").trim() ? `<div class="evidence-notes"><strong>Notas:</strong> ${escapeHtml(record.notas)}</div>` : "";
-    return `<article class="evidence-card"><div><div class="evidence-top"><strong>${escapeHtml(record.nombre)}</strong><span class="status-badge status-${escapeHtml(currentStatus)}">${escapeHtml(statusLabels[currentStatus] || currentStatus)}</span></div><div class="evidence-meta">Cédula: ${escapeHtml(record.cedula)} · Barrio: ${escapeHtml(record.barrio)} · Fecha de corrección: ${escapeHtml(dateLabel(record.fechaCorreccion))}</div><div class="evidence-meta">Dirección: ${escapeHtml(record.direccion)} · Técnico: ${escapeHtml(record.tecnico)} · Asesor: ${escapeHtml(record.asesor)}</div>${todos ? `<div class="todo-errors" aria-label="Errores por corregir">${todos}</div>` : '<div class="evidence-meta">Sin errores marcados</div>'}${notes}</div><div class="evidence-actions"><button type="button" data-edit="${escapeHtml(record.id)}">Editar</button><button type="button" class="delete" data-delete="${escapeHtml(record.id)}">Eliminar</button></div></article>`;
+    return `<article class="evidence-card"><div><div class="evidence-top"><strong>${escapeHtml(record.nombre)}</strong><span class="status-badge status-${escapeHtml(currentStatus)}">${escapeHtml(statusLabels[currentStatus] || currentStatus)}</span></div><div class="evidence-meta">Cédula: ${escapeHtml(record.cedula)} · Barrio: ${escapeHtml(record.barrio)} · Fecha de corrección: ${escapeHtml(dateLabel(record.fechaCorreccion))}</div><div class="evidence-meta">Dirección: ${escapeHtml(record.direccion)} · Técnico: ${escapeHtml(record.tecnico)} · Asesor: ${escapeHtml(record.asesor)}</div>${todos ? `<div class="todo-errors" aria-label="Errores por corregir">${todos}</div>` : '<div class="evidence-meta">Sin errores marcados</div>'}${notes}${evidenceLinks(record)}${historyMarkup(record)}</div><div class="evidence-actions"><button type="button" data-edit="${escapeHtml(record.id)}">Editar</button><button type="button" class="delete" data-delete="${escapeHtml(record.id)}">Eliminar</button></div></article>`;
   }).join("");
   const empty = document.querySelector("#emptyState");
   empty.hidden = visible.length > 0;
@@ -142,22 +168,11 @@ function collectData() {
 }
 function formDataErrors() { return [...form.querySelectorAll('input[name="errores"]:checked')].map(input => input.value); }
 async function saveCorrectedError(record, errorKey, checked, input) {
-  const correctionSet = new Set(Array.isArray(record.erroresCorregidos) ? record.erroresCorregidos : []);
-  if (checked) correctionSet.add(errorKey); else correctionSet.delete(errorKey);
-  const errors = Array.isArray(record.errores) ? [...record.errores] : [];
-  const corrected = errors.filter(error => correctionSet.has(error));
-  const data = {
-    nombre: record.nombre || "", cedula: record.cedula || "", direccion: record.direccion || "",
-    barrio: record.barrio || "", tecnico: record.tecnico || "", asesor: record.asesor || advisor?.nombre || "",
-    asesorUid: record.asesorUid || advisor?.uid || "", fechaCorreccion: record.fechaCorreccion || "",
-    errores: errors, erroresCorregidos: corrected, notas: record.notas || "", numeroTv: record.numeroTv || "",
-    estado: deriveStatus(errors, corrected)
-  };
   input.disabled = true;
   const status = document.querySelector("#listStatus");
   status.textContent = checked ? `Marcando “${errorLabels[errorKey] || errorKey}” como corregido…` : `Reabriendo “${errorLabels[errorKey] || errorKey}”…`;
   try {
-    await firebase.updateEvidenceRecord(record.id, data);
+    await firebase.updateEvidenceRecord(record.id, null, advisor?.nombre, { key:errorKey, checked });
     status.textContent = checked ? "Error marcado como corregido; estado actualizado." : "Error reabierto; estado actualizado.";
   } catch (error) {
     console.error("No se pudo actualizar el error de la evidencia:", error);
@@ -178,8 +193,8 @@ form.addEventListener("submit", async event => {
   button.disabled = true;
   setStatus(editingId ? "Guardando cambios…" : "Guardando evidencia…");
   try {
-    if (editingId) await firebase.updateEvidenceRecord(editingId, data);
-    else await firebase.createEvidenceRecord(data);
+    if (editingId) await firebase.updateEvidenceRecord(editingId, data, advisor.nombre);
+    else await firebase.createEvidenceRecord(data, advisor.nombre);
     setStatus(editingId ? "Evidencia actualizada." : "Evidencia guardada.");
     resetForm();
   } catch (error) {
@@ -201,6 +216,11 @@ list.addEventListener("change", event => {
   const record = records.find(item => item.id === input.dataset.recordId);
   if (record) saveCorrectedError(record, input.dataset.correctError, input.checked, input);
 });
+list.addEventListener("toggle", event => {
+  const details = event.target.closest("[data-history]");
+  if (!details) return;
+  if (details.open) openHistories.add(details.dataset.history); else openHistories.delete(details.dataset.history);
+}, true);
 list.addEventListener("click", async event => {
   const editButton = event.target.closest("[data-edit]");
   const deleteButton = event.target.closest("[data-delete]");
