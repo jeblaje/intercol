@@ -265,6 +265,7 @@ export function deleteTvRetirementRecord(id) { return deleteDoc(doc(firestore, "
 function normalizeEvidenceData(data) {
   return {
     ...data,
+    tecnico: technicianForWrite(data.tecnico),
     errores: Array.from(data.errores || [], value => String(value)),
     erroresCorregidos: Array.from(data.erroresCorregidos || [], value => String(value)),
     notas: String(data.notas || ""),
@@ -292,12 +293,12 @@ function evidenceChanges(before, after) {
     .map(key => ({ campo: key, antes: before[key] ?? "", despues: after[key] ?? "" }));
 }
 export function subscribeEvidenceRecords(onChange, onError) { return onSnapshot(evidenceRecords, snapshot => onChange(snapshot.docs.map(item => ({ id: item.id, ...unpackEvidence(item.data()) }))), onError); }
-export function createEvidenceRecord(data, actor) {
+export async function createEvidenceRecord(data, actor) {
   const clean = normalizeEvidenceData(data);
   const history = [evidenceHistoryEntry(actor, "creada", [])];
   return addDoc(evidenceRecords, { ...clean, notas: packEvidenceNotes(clean.notas, history), creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp() });
 }
-export function updateEvidenceRecord(id, data, actor, correction) {
+export async function updateEvidenceRecord(id, data, actor, correction) {
   const reference = doc(firestore, "evidencias", id);
   return runTransaction(firestore, async transaction => {
     const snapshot = await transaction.get(reference);
@@ -368,7 +369,7 @@ export async function createVerifiedBox(data) {
     zona: formatBoxLocation(data.zona),
     notasVerificacion: String(data.notasVerificacion ?? "").trim(),
     ...(data.cajaOrigenId ? { cajaOrigenId: String(data.cajaOrigenId) } : {}),
-    tecnico: String(data.tecnico ?? ""),
+    tecnico: technicianForWrite(data.tecnico),
     asesor: String(data.asesor ?? ""),
     link: String(data.link ?? ""),
     asesorUid: String(data.asesorUid ?? ""),
@@ -413,7 +414,7 @@ export async function createVerifiedBox(data) {
   });
   return { id: boxRef.id, saved: true, detailsSync, locationCatalogSync };
 }
-export function updateVerifiedBox(id, data) {
+export async function updateVerifiedBox(id, data) {
   const cedulas = Array.from(data.cedulas || [], user => ({
     cedula: String(user.cedula ?? ""),
     puertoTecnico: Number(user.puertoTecnico),
@@ -432,7 +433,7 @@ export function updateVerifiedBox(id, data) {
     barrio: formatBoxLocation(data.barrio),
     zona: formatBoxLocation(data.zona),
     notasVerificacion: String(data.notasVerificacion ?? "").trim(),
-    tecnico: String(data.tecnico ?? ""),
+    tecnico: technicianForWrite(data.tecnico),
     asesor: String(data.asesor ?? ""),
     link: String(data.link ?? ""),
     cedulas,
@@ -467,12 +468,158 @@ export function updateVerifiedBoxPorts(id, users) {
 }
 export function deleteVerifiedBox(id) { return deleteDoc(doc(firestore, "cajasVerificadas", id)); }
 export function subscribeVerifiedBoxes(onChange, onError) { return onSnapshot(verifiedBoxes, snapshot => onChange(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))), onError); }
+const technicianKey = value => String(value || "").trim().toLocaleUpperCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+const technicianSpelling = value => String(value || "").trim().toLocaleUpperCase("es").replace(/\s+/g, " ");
+const technicianCorrections = new Map([["ALONZO MOVILLA", "ALONSO MOVILLA"], ["BREINER LORTEGA", "BREINER ORTEGA"], ["DAINER FLOREZ", "DAINER FLORES"]]);
+let technicianAliases = new Map(technicianCorrections);
+let technicianLabels = new Map();
+function technicianForWrite(value) {
+  const result = canonicalizeTechnician(value);
+  if (!result && String(value || "").trim()) throw new Error("Este técnico fue retirado. Selecciona otro técnico del catálogo.");
+  return result;
+}
+function oneLetterApart(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length >= b.length) i++;
+    if (b.length >= a.length) j++;
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+function preferredTechnicianName(value) {
+  const words = technicianKey(value).replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  const text = words.join(" ");
+  if (words.some(word => /^(BRE[IY]NER|BRA[IY]NER|L?ORTEGA)$/.test(word))) return "BREINER ORTEGA";
+  if (/\bJOSE PERE[ZS]\b/.test(text)) return "JOSE PEREZ";
+  if (words.some(word => /^DORISME[A-Z]?$/.test(word))) return "DORISMEL";
+  if (words.some(word => word.length >= 5 && (oneLetterApart(word, "EINER") || oneLetterApart(word, "ASCANIO")))) return "EINER ASCANIO";
+  if (words.some(word => word === "ESPANA" || (word.length >= 5 && oneLetterApart(word, "LEIDER")))) return "LEIDER ESPAÑA";
+  return "";
+}
+function buildTechnicianCatalog(records) {
+  const counts = new Map(), labels = new Map();
+  records.forEach(record => {
+    const label = technicianSpelling(record.tecnico);
+    const key = technicianKey(label);
+    if (!key) return;
+    counts.set(key, (counts.get(key) || 0) + 1);
+    if (!labels.has(key)) labels.set(key, label);
+  });
+  const keys = [...counts.keys()];
+  const aliases = new Map(technicianCorrections);
+  const isPrefix = (short, long) => {
+    const a = short.split(" "), b = long.split(" ");
+    return long.length > short.length && a.length <= b.length &&
+      a.every((word, index) => index === a.length - 1 ? b[index]?.startsWith(word) : b[index] === word);
+  };
+  keys.forEach(key => {
+    if (aliases.has(key)) return;
+    const matches = keys.filter(other => isPrefix(key, other)).sort((a, b) => b.length - a.length);
+    if (matches.length && matches.every(other => other === matches[0] || isPrefix(other, matches[0]))) aliases.set(key, matches[0]);
+  });
+  keys.forEach(key => {
+    if (aliases.has(key)) return;
+    const words = key.split(" ");
+    if (words.length < 2) return;
+    const matches = keys.filter(other => {
+      const parts = other.split(" ");
+      if (other === key || aliases.has(other) || parts.length !== words.length) return false;
+      const different = words.map((word, index) => word === parts[index] ? -1 : index).filter(index => index >= 0);
+      return different.length === 1 && Math.min(words[different[0]].length, parts[different[0]].length) >= 5 && oneLetterApart(words[different[0]], parts[different[0]]);
+    });
+    if (matches.length !== 1) return;
+    const other = matches[0];
+    if (counts.get(other) > counts.get(key) || (counts.get(other) === counts.get(key) && other.localeCompare(key, "es") < 0)) aliases.set(key, other);
+  });
+  technicianAliases = aliases;
+  technicianLabels = labels;
+  const canonical = new Set(keys.map(key => canonicalizeTechnician(labels.get(key) || key)));
+  return [...canonical].filter(Boolean).sort((a, b) => a.localeCompare(b, "es"));
+}
+export function canonicalizeTechnician(value) {
+  const preferred = preferredTechnicianName(value);
+  if (preferred) return preferred;
+  let key = technicianKey(value);
+  const original = key;
+  const visited = new Set();
+  while (technicianAliases.has(key) && !visited.has(key)) { visited.add(key); key = technicianAliases.get(key); }
+  const preferredAlias = preferredTechnicianName(key);
+  if (preferredAlias) return preferredAlias;
+  return technicianLabels.get(key) || technicianSpelling(key === original ? value : key);
+}
+export async function listManagedTechnicians() {
+  const snapshots = await Promise.all([getDocs(verifiedBoxes), getDocs(evidenceRecords)]);
+  const groups = new Map();
+  snapshots.forEach((snapshot, index) => snapshot.docs.forEach(item => {
+    const record = item.data();
+    const nombre = technicianSpelling(record.tecnico);
+    if (!nombre) return;
+    const group = groups.get(nombre) || { nombre, registros:0, origenes:[nombre], registrosDetalle:[] };
+    group.registros++;
+    group.registrosDetalle.push({
+      id:item.id, tipo:index ? "Evidencia" : "Caja verificada",
+      nombre:index ? record.nombre : "Caja " + (record.numeroCaja || record.numero || "sin número"),
+      referencia:index ? record.cedula : record.zona, detalle:record.barrio, tecnico:record.tecnico
+    });
+    groups.set(nombre, group);
+  }));
+  return { groups:[...groups.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es")) };
+}
+export async function manageTechnicians(accion, origenes, destino) {
+  const target = technicianSpelling(destino);
+  const sources = new Set((origenes || []).map(technicianSpelling).filter(Boolean));
+  if (!sources.size) throw new Error("Selecciona un técnico.");
+  if (!target) throw new Error("Selecciona un técnico de reemplazo.");
+  if (accion === "reemplazar" && sources.has(target)) throw new Error("Selecciona otro técnico.");
+  if (!["renombrar", "reemplazar"].includes(accion)) throw new Error("Acción desconocida.");
+  const snapshots = await Promise.all([getDocs(verifiedBoxes), getDocs(evidenceRecords)]);
+  const matches = snapshots.flatMap(snapshot => snapshot.docs.filter(item =>
+    sources.has(technicianSpelling(item.data().tecnico)) && technicianSpelling(item.data().tecnico) !== target));
+  let actor = auth.currentUser?.displayName || "Administrador";
+  try {
+    const profile = auth.currentUser && await getAdvisorProfile(auth.currentUser.uid);
+    actor = profile?.asesor || actor;
+  } catch { /* Keep the signed-in user's display name. */ }
+  let changed = 0, failed = 0;
+  for (let start = 0; start < matches.length; start += 15) {
+    const results = await Promise.allSettled(matches.slice(start, start + 15).map(item =>
+      runTransaction(firestore, async transaction => {
+        const current = await transaction.get(item.ref);
+        if (!current.exists()) return false;
+        const record = current.data();
+        if (!sources.has(technicianSpelling(record.tecnico)) || technicianSpelling(record.tecnico) === target) return false;
+        const updates = { tecnico:target, actualizadoEn:serverTimestamp() };
+        if (item.ref.parent.id === "evidencias") {
+          const unpacked = unpackEvidence(record);
+          const history = [...unpacked.historial, evidenceHistoryEntry(actor, "actualizada", [{ campo:"tecnico", antes:record.tecnico, despues:target }])];
+          updates.notas = packEvidenceNotes(unpacked.notas, history);
+        }
+        transaction.update(item.ref, updates);
+        return true;
+      })
+    ));
+    results.forEach(result => { if (result.status === "rejected") failed++; else if (result.value) changed++; });
+  }
+  return { changed, failed };
+}
+
+export function subscribeAdvisorOptions(onChange, onError) {
+  let fallback;
+  const stop = onSnapshot(collection(firestore, "asesores"), snapshot => {
+    onChange(snapshot.docs.map(item => ({ id:item.id, nombre:String(item.data().asesor || item.data().usuario || "").trim() })).filter(item => item.nombre));
+  }, () => {
+    fallback = subscribeChatDirectory(items => onChange(items.map(item => ({ id:item.id, nombre:String(item.nombre || item.usuario || "").trim() })).filter(item => item.nombre)), onError);
+  });
+  return () => { stop(); fallback?.(); };
+}
 export function subscribeTechnicians(onChange, onError) {
   let boxes = [];
   let evidence = [];
   const publish = () => {
-    const names = new Set([...boxes, ...evidence].map(record => String(record.tecnico || "").trim().toLocaleUpperCase("es")).filter(Boolean));
-    onChange([...names].sort((a, b) => a.localeCompare(b, "es")));
+    onChange(buildTechnicianCatalog([...boxes, ...evidence]));
   };
   const stopBoxes = onSnapshot(verifiedBoxes, snapshot => { boxes = snapshot.docs.map(item => item.data()); publish(); }, onError);
   const stopEvidence = onSnapshot(evidenceRecords, snapshot => { evidence = snapshot.docs.map(item => item.data()); publish(); }, onError);
@@ -645,5 +792,9 @@ export function saveAdjustmentZones(zones) {
 }
 window.INTERCOL_FIREBASE = { app: firebaseApp, db: firestore, auth, observeAuth, getAdvisorProfile, listAdvisorProfiles, listAdvisorAccounts, updateAdvisorAccount, getAdvisorSectionPermissions, listAdvisorSectionPermissions, saveAdvisorSectionPermissions, getAdvisorRolePermissions, listAdvisorRoles, ensureAdvisorRole, deleteAdvisorRole, saveAdvisorRole, assignAdvisorRole, registerAdvisor, signInAdvisor, sendAdvisorPasswordReset, setAdvisorRecoveryEmail, changeAdvisorPassword, signOutAdvisor, subscribeChatDirectory, subscribeChatConversations, subscribeChatMessages, ensureChatAdvisorProfile, seedChatDirectoryForExistingAdvisors, createChatConversationAndSend, markChatConversationRead, updateChatAdvisorPresence, updateChatTyping, subscribeTemporaryMessages, createTemporaryMessage, updateTemporaryMessage, deleteTemporaryMessage, subscribePaymentNotifications, createPaymentNotification, updatePaymentNotification, setPaymentNotificationReviewed, deletePaymentNotification, subscribeRetiredRecords, createRetiredRecord, updateRetiredRecord, deleteRetiredRecord, subscribeTvRetirementRecords, createTvRetirementRecord, updateTvRetirementRecord, deleteTvRetirementRecord, subscribeEvidenceRecords, createEvidenceRecord, updateEvidenceRecord, deleteEvidenceRecord, createVerifiedBox, updateVerifiedBox, updateVerifiedBoxPorts, deleteVerifiedBox, subscribeVerifiedBoxes, subscribeTechnicians, subscribeBoxLocationOptions, findClientByCedula, createClient, subscribeClients, updateClientProfile, subscribeClientProcesses, createClientProcess, updateClientProcess, completeClientProcessStep, deleteClientProcess, subscribePublicSupportConfig, savePublicSupportConfig, subscribeAdjustmentZones, saveAdjustmentZones };
 window.INTERCOL_FIREBASE.completeClientProfileStep = completeClientProcessStep;
+window.INTERCOL_FIREBASE.canonicalizeTechnician = canonicalizeTechnician;
+window.INTERCOL_FIREBASE.subscribeAdvisorOptions = subscribeAdvisorOptions;
+window.INTERCOL_FIREBASE.listManagedTechnicians = listManagedTechnicians;
+window.INTERCOL_FIREBASE.manageTechnicians = manageTechnicians;
 window.dispatchEvent(new Event("intercol-firebase-ready"));
 

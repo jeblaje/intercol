@@ -134,8 +134,8 @@ function beginEdit(record) {
   editingRecord = record;
   form.elements.recordId.value = record.id;
   ["nombre", "cedula", "direccion", "barrio", "tecnico", "estado", "fechaCorreccion"].forEach(key => { form.elements[key].value = record[key] || ""; });
-  technicianInput.value = String(record.tecnico || "").toLocaleUpperCase("es");
-  form.elements.asesor.value = record.asesor || advisor?.nombre || "";
+  technicianInput.value = firebase?.canonicalizeTechnician?.(record.tecnico) || String(record.tecnico || "").toLocaleUpperCase("es");
+  form.elements.asesor.value = advisor?.nombre || "";
   const errors = Array.isArray(record.errores) ? record.errores : [];
   editingCorrectedErrors = Array.isArray(record.erroresCorregidos) ? [...record.erroresCorregidos] : [];
   form.querySelectorAll('input[name="errores"]').forEach(input => { input.checked = errors.includes(input.value); });
@@ -160,7 +160,7 @@ function collectData() {
   data.cedula = String(data.cedula || "").trim();
   data.direccion = String(data.direccion || "").trim();
   data.barrio = String(data.barrio || "").trim();
-  data.tecnico = String(data.tecnico || "").trim().toLocaleUpperCase("es");
+  data.tecnico = firebase?.canonicalizeTechnician?.(data.tecnico) || String(data.tecnico || "").trim().toLocaleUpperCase("es");
   data.asesor = editingRecord?.asesor || advisor.nombre;
   data.asesorUid = editingRecord?.asesorUid || advisor.uid;
   delete data.recordId;

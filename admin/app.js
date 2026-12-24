@@ -1,6 +1,6 @@
 const ADMIN_EMAILS = ["jeblaje@gmail.com", "jeblaje@intercol-784d9.firebaseapp.com"];
 const ADMIN_UID = "INJQ1NtkRwRbxfLN2XCwF22flyu2";
-const views = { dashboard: "Dashboard", advisors: "Asesores", sections: "Secciones", permissions: "Roles y permisos", guide: "Guía y configuración" };
+const views = { dashboard: "Dashboard", advisors: "Asesores", technicians: "Técnicos", sections: "Secciones", permissions: "Roles y permisos", guide: "Guía y configuración" };
 const state = { firebase: null, user: null, profile: null, advisors: [], roles: [], view: "dashboard", selectedAdvisor: "", selectedRole: "asesor", roleDraft: false, roleEditorOpen: false, expandedRoleId: "", busy: false, accountManagementAvailable: false, isSystemAdmin: false, roleAdminPermissions: {}, adminPanelPermissions: {} };
 const $ = selector => document.querySelector(selector);
 const host = $("#adminView");
@@ -43,6 +43,7 @@ function permissionsForRole(role) {
 function canManageRoles(action) { return state.isSystemAdmin || state.roleAdminPermissions[action] === true; }
 function canAccessAdminView(view) {
   if (state.isSystemAdmin) return true;
+  if (view === "technicians") return false;
   if (view === "guide") return false;
   const permission = adminPanelSections.find(item => item.view === view);
   return Boolean(state.adminPanelPermissions.acceder && permission && state.adminPanelPermissions[permission.key]);
@@ -81,7 +82,7 @@ function updateNav() {
     button.hidden = !canAccessAdminView(button.dataset.view);
   });
   const managementLabel = document.querySelector(".management-label");
-  if (managementLabel) managementLabel.hidden = !["advisors", "sections", "permissions"].some(canAccessAdminView);
+  if (managementLabel) managementLabel.hidden = !["advisors", "technicians", "sections", "permissions"].some(canAccessAdminView);
   const guideLabel = document.querySelector(".guide-label");
   if (guideLabel) guideLabel.hidden = !canAccessAdminView("guide");
   $("#adminPageTitle").textContent = views[state.view];
@@ -233,7 +234,83 @@ async function guideView() {
     target.innerHTML = "<div class=\"guide-error\"><strong>No se pudo cargar la guía.</strong><p>" + escapeHtml(error.message || "Revisa el servidor local.") + "</p><p>Busca docs/administracion/accesos-admin.md en el proyecto.</p></div>";
   }
 }
-function render() { if (!canEnterAdminPanel()) { renderUnauthorized(); return; } document.body.classList.remove("admin-auth-only"); if (!canAccessAdminView(state.view)) state.view = firstAccessibleAdminView(); updateNav(); if (state.view === "dashboard") dashboardView(); else if (state.view === "advisors") advisorsView(); else if (state.view === "sections") sectionsView(); else if (state.view === "permissions") rolesView(); else if (state.view === "guide") guideView(); }
+let technicianGroups = [];
+function technicianRecordsDialog(group) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "account-access-dialog technician-dialog technician-records-dialog";
+  const records = group.registrosDetalle || [];
+  dialog.innerHTML = `<div class="technician-records-content"><header class="account-dialog-heading"><span class="eyebrow">REGISTROS ASOCIADOS</span><h2>${escapeHtml(group.nombre)}</h2><p>${records.length} registros encontrados en cajas y evidencias.</p></header><div class="technician-records-list">${records.map(record => `<article><strong>${escapeHtml(record.tipo)} · ${escapeHtml(record.nombre || "Sin nombre")}</strong><small>${escapeHtml([record.referencia, record.detalle].filter(Boolean).join(" · "))}</small><small>Nombre guardado: ${escapeHtml(record.tecnico)} · ID: ${escapeHtml(record.id)}</small></article>`).join("") || "<p>No hay registros asociados.</p>"}</div><div class="account-dialog-actions"><button type="button" class="secondary-button" data-close>Cerrar</button></div></div>`;
+  host.append(dialog);
+  dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => dialog.remove(), { once:true });
+  dialog.showModal();
+}
+function technicianDialog(mode, group = null) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "account-access-dialog technician-dialog";
+  const isDelete = mode === "delete";
+  const title = isDelete ? "Eliminar técnico" : "Editar técnico";
+  const replacements = technicianGroups.filter(item => item.nombre !== group?.nombre);
+  dialog.innerHTML = `<form><header class="account-dialog-heading"><span class="eyebrow">CATÁLOGO DE TÉCNICOS</span><h2>${title}</h2><p>${isDelete ? `Se retirará a ${escapeHtml(group.nombre)} del catálogo.` : mode === "edit" ? "El nuevo nombre se aplicará a las cajas y evidencias asociadas." : "Agrega un nombre al catálogo compartido."}</p></header>
+    ${isDelete ? `<label for="replacementTechnician">Técnico de reemplazo${group.registros ? " (obligatorio)" : ""}</label><select id="replacementTechnician" name="destino" ${group.registros ? "required" : ""}><option value="">Selecciona un técnico</option>${replacements.map(item => `<option value="${escapeHtml(item.nombre)}">${escapeHtml(item.nombre)}</option>`).join("")}</select><small>${group.registros} registros asociados.</small>`
+    : `<label for="technicianName">Nombre del técnico</label><input id="technicianName" name="destino" maxlength="100" required value="${escapeHtml(group?.nombre || "")}" autocomplete="off">`}
+    <p class="inline-status" role="status"></p><div class="account-dialog-actions"><button type="button" class="secondary-button" data-cancel>Cancelar</button><button type="submit" class="primary-button">${isDelete ? "Confirmar eliminación" : "Guardar"}</button></div></form>`;
+  host.append(dialog);
+  dialog.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => dialog.remove(), { once:true });
+  dialog.querySelector("form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const destino = String(new FormData(form).get("destino") || "").trim().toLocaleUpperCase("es");
+    const status = form.querySelector(".inline-status");
+    const button = form.querySelector('[type="submit"]');
+    if (isDelete && group.registros && !destino) { status.textContent = "Selecciona un reemplazo."; return; }
+    button.disabled = true; status.textContent = "Guardando y actualizando registros…";
+    try {
+      const action = isDelete ? "reemplazar" : "renombrar";
+      const result = await state.firebase.manageTechnicians(action, group?.origenes || [], destino);
+      if (result.failed) {
+        status.textContent = `Se actualizaron ${result.changed} registros y no se pudieron guardar ${result.failed}. Puedes reintentar los pendientes.`;
+        return;
+      }
+      dialog.close();
+      await techniciansView(`Cambios guardados. ${result.changed} registros actualizados.`);
+    } catch (error) {
+      status.textContent = error?.message || "No se pudo guardar el cambio.";
+    } finally { button.disabled = false; }
+  });
+  dialog.showModal();
+}
+async function techniciansView(message = "") {
+  technicianGroups = [];
+  host.innerHTML = `<section class="view-heading"><div><span class="eyebrow">PERSONAL</span><h2>Técnicos</h2><p>Administra los nombres guardados en cajas y evidencias. Los nombres nuevos aparecen al registrar una caja o evidencia.</p></div></section><p id="technicianStatus" class="inline-status" role="status">${escapeHtml(message || "Cargando catálogo…")}</p><section class="data-panel" id="technicianPanel"></section>`;
+  const panel = $("#technicianPanel");
+  try {
+    const { groups } = await state.firebase.listManagedTechnicians();
+    if (state.view !== "technicians" || !panel.isConnected) return;
+    technicianGroups = groups;
+    if (!message) $("#technicianStatus").textContent = `${groups.length} nombres registrados`;
+    panel.innerHTML = `<div class="panel-toolbar"><strong>Catálogo de técnicos</strong><input id="technicianSearch" type="search" placeholder="Buscar técnico"></div><div class="table-wrap"><table><thead><tr><th>Técnico</th><th>Registros</th><th>Acciones</th></tr></thead><tbody></tbody></table></div>`;
+    const body = panel.querySelector("tbody");
+    const draw = () => {
+      const term = panel.querySelector("input").value.trim().toLocaleUpperCase("es");
+      body.innerHTML = groups.map((group, index) => ({ group, index })).filter(({ group }) => group.nombre.includes(term) || group.origenes.some(name => name.includes(term))).map(({ group, index }) =>
+        `<tr><td><strong>${escapeHtml(group.nombre)}</strong>${group.origenes.length > 1 ? `<small>${escapeHtml(group.origenes.join(" · "))}</small>` : ""}</td><td><button class="table-button" data-tech-records="${index}">Ver ${group.registros} registros</button></td><td><button class="table-button" data-tech-edit="${index}">Editar</button> <button class="table-button danger-button" data-tech-delete="${index}">Eliminar</button></td></tr>`).join("") || '<tr><td colspan="3">No hay técnicos para mostrar.</td></tr>';
+    };
+    panel.querySelector("input").addEventListener("input", draw);
+    panel.addEventListener("click", event => {
+      const edit = event.target.closest("[data-tech-edit]"), remove = event.target.closest("[data-tech-delete]");
+      const records = event.target.closest("[data-tech-records]");
+      if (records) technicianRecordsDialog(groups[Number(records.dataset.techRecords)]);
+      if (edit) technicianDialog("edit", groups[Number(edit.dataset.techEdit)]);
+      if (remove) technicianDialog("delete", groups[Number(remove.dataset.techDelete)]);
+    });
+    draw();
+  } catch (error) {
+    if (panel.isConnected) $("#technicianStatus").textContent = `No se pudieron cargar los registros. ${error?.message || "Revisa la conexión con Firebase."}`;
+  }
+}
+function render() { if (!canEnterAdminPanel()) { renderUnauthorized(); return; } document.body.classList.remove("admin-auth-only"); if (!canAccessAdminView(state.view)) state.view = firstAccessibleAdminView(); updateNav(); if (state.view === "dashboard") dashboardView(); else if (state.view === "advisors") advisorsView(); else if (state.view === "technicians") techniciansView(); else if (state.view === "sections") sectionsView(); else if (state.view === "permissions") rolesView(); else if (state.view === "guide") guideView(); }
 function navigate(view) { if (!views[view] || !canAccessAdminView(view)) return; if (location.hash !== `#${view}`) location.hash = view; else { state.view = view; render(); } }
 async function loadData() {
   setStatus("Cargando datos…");

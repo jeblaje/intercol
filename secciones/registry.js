@@ -11,7 +11,7 @@ window.INTERCOL_SECTIONS = [
     name: "Mensajes temporales",
     description: "Crea y administra mensajes que aparecen en el dashboard hasta su vencimiento.",
     icon: "◷",
-    path: "secciones/mensajes-temporales/index.html?v=20261021-titulo-mensaje"
+    path: "secciones/mensajes-temporales/index.html?v=20261224-personal-v1"
   },
   {
     id: "notificaciones-pago",
@@ -34,14 +34,14 @@ window.INTERCOL_SECTIONS = [
     name: "Utilidades",
     description: "Espacios para herramientas internas.",
     icon: "▦",
-    path: "secciones/utilidades/index.html"
+    path: "secciones/utilidades/index.html?v=20261224-personal-v1"
   },
   {
     id: "verificar-caja",
     name: "Verificar Caja",
     description: "Herramienta para verificar y cuadrar la caja.",
     icon: "✓",
-    path: "secciones/verificar-caja/index.html?v=20261224-hoja-cajas-v2",
+    path: "secciones/verificar-caja/index.html?v=20261224-personal-v1",
     requiresAuth: true
   },
   {
@@ -58,7 +58,7 @@ window.INTERCOL_SECTIONS = [
     name: "Retiro de TV",
     description: "Gestiona retiros de equipos de televisión y sus tickets.",
     icon: "▣",
-    path: "secciones/retiros-tv/index.html",
+    path: "secciones/retiros-tv/index.html?v=20261224-personal-v1",
     requiresAuth: true,
     sidebarGroup: "personal"
   },
@@ -67,7 +67,7 @@ window.INTERCOL_SECTIONS = [
     name: "Evidencias",
     description: "Registra y revisa evidencias, errores detectados y fechas de corrección.",
     icon: "▧",
-    path: "secciones/evidencias/index.html?v=20261223-evidencias-historial-v1",
+    path: "secciones/evidencias/index.html?v=20261224-personal-v1",
     requiresAuth: true,
     sharedWithAllAdvisors: true
   },
@@ -92,7 +92,7 @@ window.INTERCOL_SECTIONS = [
     name: "Reporte servicio",
     description: "Prepara reportes de caja ponchada y autorización de splitter.",
     icon: "▤",
-    path: "secciones/reporte-servicio/index.html?v=20261020-tipo-servicio"
+    path: "secciones/reporte-servicio/index.html?v=20261224-personal-v1"
   }
 ];
 

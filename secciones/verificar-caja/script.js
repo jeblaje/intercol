@@ -40,6 +40,10 @@ let pendingLegacyBoxOriginId = "";
 let pendingLegacyPrefill = false;
 let pendingLatestVerification = null;
 let stopBoxLocationCatalogs = [];
+let stopTechnicianCatalog = null;
+let stopAdvisorCatalog = null;
+let peopleCatalogUid = "";
+let advisorChoices = [];
 const boxLocationOptions = { barrio: [], zona: [] };
 const onuUrl = cedula => `https://intercolwisp.smartolt.com/onu/configured?free_text=${encodeURIComponent(cedula)}&sort_by=id&sort_order=desc`;
 const notesUrl = cedula => `https://wisphub.net/clientes/ver/${encodeURIComponent(cedula)}@cibercitywisp/#set1`;
@@ -48,7 +52,45 @@ const displayBoxNumber = value => {
   const number = String(value || "").trim().replace(/^caja\s*/i, "").trim();
   return `Caja ${number || "Sin número"}`;
 };
-const boxData = () => Object.fromEntries(new FormData(boxForm).entries());
+const boxData = () => {
+  const data = Object.fromEntries(new FormData(boxForm).entries());
+  data.technician = window.parent.INTERCOL_FIREBASE?.canonicalizeTechnician?.(data.technician) || String(data.technician || "").trim().toLocaleUpperCase("es");
+  return data;
+};
+const signedInAdvisorName = () => String(advisorAuth.profile?.asesor || advisorAuth.profile?.nombre || advisorAuth.profile?.usuario || "").trim();
+function setBoxAdvisor(value) {
+  const select = boxForm.elements.advisor;
+  const name = String(value || "").trim();
+  if (name && !Array.from(select.options).some(option => option.value === name)) select.add(new Option(name, name));
+  select.value = name;
+}
+function syncPeopleCatalogs() {
+  const firebase = window.parent.INTERCOL_FIREBASE;
+  const uid = advisorAuth.user?.uid || "";
+  if (!firebase || !uid || !advisorAuth.profile) {
+    stopTechnicianCatalog?.(); stopAdvisorCatalog?.();
+    stopTechnicianCatalog = null; stopAdvisorCatalog = null; peopleCatalogUid = "";
+    return;
+  }
+  if (peopleCatalogUid === uid) return;
+  stopTechnicianCatalog?.(); stopAdvisorCatalog?.();
+  peopleCatalogUid = uid;
+  const options = document.querySelector("#technicianOptions");
+  stopTechnicianCatalog = firebase.subscribeTechnicians?.(names => {
+    options.replaceChildren(...names.map(name => new Option(name, name)));
+    const field = boxForm.elements.technician;
+    field.value = firebase.canonicalizeTechnician?.(field.value) || field.value;
+  }, error => console.warn("No se pudo cargar el catálogo de técnicos:", error));
+  stopAdvisorCatalog = firebase.subscribeAdvisorOptions?.(items => {
+    advisorChoices = [...new Set(items.map(item => item.nombre).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+    const select = boxForm.elements.advisor;
+    const selected = select.value || signedInAdvisorName();
+    select.replaceChildren(new Option("Selecciona un asesor", ""), ...advisorChoices.map(name => new Option(name, name)));
+    setBoxAdvisor(selected);
+    updateStatus();
+  }, error => console.warn("No se pudo cargar el catálogo de asesores:", error));
+  if (!boxForm.elements.advisor.value) setBoxAdvisor(signedInAdvisorName());
+}
 const portActionFor = user => user?.portAction || (user?.orangeBackground ? "cancelled" : "");
 const serviceStatusFor = user => user?.serviceStatus || user?.estadoServicio || (portActionFor(user) === "cancelled" ? "cancelled" : portActionFor(user) === "suspended" ? "suspended" : portActionFor(user) === "notRegistered" ? "notRegistered" : "active");
 const serviceStatusText = status => ({ active: "ACTIVO", suspended: "SUSPENDIDO", cancelled: "CANCELADO", notRegistered: "NO REGISTRA" }[status] || "ACTIVO");
@@ -246,7 +288,7 @@ function beginVerifiedBoxEdit(box) {
   fields.zona.value = String(box.zona || "");
   fields.notasVerificacion.value = String(box.notasVerificacion || "");
   fields.technician.value = String(box.tecnico || "");
-  fields.advisor.value = String(box.asesor || "");
+  setBoxAdvisor(box.asesor || signedInAdvisorName());
   fields.link.value = String(box.link || "");
   users.splice(0, users.length, ...(Array.isArray(box.cedulas) ? box.cedulas : []).map((user, index) => ({
     id: `saved-${box.id}-${index}`,
@@ -357,7 +399,8 @@ function restoreBoxDraft() {
       if (!fields) continue;
       if (typeof fields.length === "number" && fields[0]?.type === "radio") {
         Array.from(fields).forEach(field => { field.checked = field.value === savedValue; });
-      } else fields.value = savedValue;
+      } else if (name === "advisor") setBoxAdvisor(savedValue);
+      else fields.value = savedValue;
     }
     if (Array.isArray(draft.users)) users.push(...draft.users.filter(user => user && typeof user.cedula === "string").map((user, index) => ({
       ...user,
@@ -452,7 +495,7 @@ function applyLatestVerification(box, { confirmReplace = false } = {}) {
   fields.barrio.value = String(box.barrio || "");
   fields.zona.value = String(box.zona || "");
   fields.technician.value = String(box.tecnico || "");
-  fields.advisor.value = String(advisorAuth.profile?.asesor || advisorAuth.profile?.nombre || box.asesor || "");
+  setBoxAdvisor(signedInAdvisorName() || box.asesor);
   fields.link.value = String(box.link || "");
   users.splice(0, users.length, ...(Array.isArray(box.cedulas) ? box.cedulas : []).map((user, index) => ({
     id: `previous-${box.id || key}-${index}`,
@@ -701,6 +744,7 @@ function resetBoxForm() {
   window.clearTimeout(portAutosaveTimer); portAutosaveTimer = null; portAutosaveDirty = false;
   lastPrefilledBoxKey = ""; pendingLegacyBoxOriginId = ""; pendingLegacyPrefill = false; newVerificationFromHistory = false;
   boxForm.reset();
+  setBoxAdvisor(signedInAdvisorName());
   const resetToday = new Date();
   dateField.value = new Date(resetToday.getTime() - resetToday.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   users.length = 0;
@@ -974,6 +1018,10 @@ boxForm.addEventListener("input", event => {
 
 boxForm.elements.barrio.addEventListener("blur", () => { canonicalizeLocationField(boxForm.elements.barrio, "barrio"); updateStatus(); });
 boxForm.elements.zona.addEventListener("blur", () => { canonicalizeLocationField(boxForm.elements.zona, "zona"); updateStatus(); });
+boxForm.elements.technician.addEventListener("blur", () => {
+  const field = boxForm.elements.technician;
+  field.value = window.parent.INTERCOL_FIREBASE?.canonicalizeTechnician?.(field.value) || field.value.trim().toLocaleUpperCase("es");
+});
 
 document.querySelector("#clearUsers").addEventListener("click", () => {
   if (portAutosaveDirty) persistPortChanges();
@@ -1106,6 +1154,7 @@ window.addEventListener("message", event => {
     if (previousUid !== advisorAuth.user?.uid || previouslyReady !== Boolean(advisorAuth.user && advisorAuth.profile)) syncVerifiedBoxes();
     else renderVerifiedBoxes();
     syncBoxLocationCatalogs();
+    syncPeopleCatalogs();
   }
   if (event.data?.type === "INTERCOL_EDIT_VERIFIED_BOX") {
     const id = String(event.data.id || "");
@@ -1122,6 +1171,7 @@ window.addEventListener("message", event => {
 window.parent.postMessage({ type: "INTERCOL_SECTION_READY" }, "*");
 window.parent.addEventListener("intercol-firebase-ready", syncVerifiedBoxes);
 window.parent.addEventListener("intercol-firebase-ready", syncBoxLocationCatalogs);
+window.parent.addEventListener("intercol-firebase-ready", syncPeopleCatalogs);
 
 const resizeSection = () => window.parent.postMessage({ type: "INTERCOL_SECTION_RESIZE", height: document.documentElement.scrollHeight }, "*");
 new ResizeObserver(resizeSection).observe(document.documentElement);
