@@ -1,0 +1,181 @@
+const firebase = window.parent.INTERCOL_FIREBASE;
+const form = document.querySelector("#reminderForm");
+const list = document.querySelector("#reminderList");
+const formStatus = document.querySelector("#formStatus");
+const listStatus = document.querySelector("#listStatus");
+const search = document.querySelector("#search");
+const filters = [...document.querySelectorAll("[data-filter]")];
+const labels = { pendiente:"Pendiente", en_progreso:"En progreso", finalizado:"Finalizado", cancelado:"Cancelado" };
+let advisor = null, records = [], filter = "", editingId = "", stopSync, stopTechnicians, listState = "loading";
+const active = record => ["pendiente", "en_progreso"].includes(record.estado);
+const time = value => new Date(value).getTime();
+const format = value => Number.isFinite(time(value)) ? new Date(value).toLocaleString("es-CO", { dateStyle:"medium", timeStyle:"short" }) : "Sin fecha";
+function localInput(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function syncType() {
+  const client = form.elements.tipo.value === "cliente";
+  document.querySelector("#clientFields").hidden = !client;
+  document.querySelector("#recipientField").hidden = client;
+  ["nombre", "cedula", "telefono", "medio"].forEach(key => { form.elements[key].disabled = !client; });
+  ["nombre", "cedula", "telefono"].forEach(key => { form.elements[key].required = client; });
+  form.elements.destinatario.disabled = client;
+  form.elements.destinatario.required = !client;
+}
+function reset() {
+  form.reset();
+  editingId = "";
+  const date = new Date(); date.setMinutes(date.getMinutes() + 5); date.setSeconds(0, 0);
+  form.elements.fechaNotificacion.value = localInput(date);
+  form.elements.asesor.value = advisor?.nombre || "";
+  document.querySelector("#formTitle").textContent = "Nuevo recordatorio";
+  document.querySelector("#save").textContent = "Guardar";
+  document.querySelector("#cancelEdit").hidden = true;
+  formStatus.textContent = "";
+  syncType();
+}
+function edit(record) {
+  editingId = record.id;
+  ["tipo", "nombre", "cedula", "telefono", "medio", "destinatario", "descripcion", "tecnico", "estado", "ayudas"].forEach(key => {
+    form.elements[key].value = record[key] || (key === "medio" ? "chat" : "");
+  });
+  form.elements.fechaNotificacion.value = localInput(record.fechaNotificacion);
+  form.elements.asesor.value = advisor?.nombre || "";
+  document.querySelector("#formTitle").textContent = "Editar recordatorio";
+  document.querySelector("#save").textContent = "Guardar cambios";
+  document.querySelector("#cancelEdit").hidden = false;
+  syncType();
+  formStatus.textContent = "Editando recordatorio.";
+  form.elements.descripcion.focus();
+}
+function errorText(error) {
+  return error?.code === "permission-denied" ? "Firebase no permitió esta operación." : error?.message || "No se pudo guardar. Revisa tu conexión.";
+}
+async function changeStatus(record, select) {
+  select.disabled = true;
+  try {
+    await firebase.saveReminder(record.id, { estado:select.value });
+    listStatus.textContent = "Estado actualizado.";
+  } catch (error) {
+    select.value = record.estado;
+    listStatus.textContent = errorText(error);
+  } finally { select.disabled = false; }
+}
+function render() {
+  const term = search.value.trim().toLocaleLowerCase("es");
+  const visible = records.filter(record => (!filter || record.estado === filter) &&
+    (!term || [record.nombre, record.cedula, record.telefono, record.descripcion, record.destinatario, record.tecnico, record.ayudas].join(" ").toLocaleLowerCase("es").includes(term)))
+    .sort((a, b) => Number(active(b)) - Number(active(a)) || time(a.fechaNotificacion) - time(b.fechaNotificacion));
+  document.querySelector("#count").textContent = "(" + visible.length + ")";
+  filters.forEach(button => {
+    button.classList.toggle("active", button.dataset.filter === filter);
+    button.setAttribute("aria-pressed", String(button.dataset.filter === filter));
+  });
+  list.replaceChildren();
+  if (listState !== "ready") return;
+  if (!visible.length) { list.append(element("p", "empty", records.length ? "No hay coincidencias." : "Aún no tienes recordatorios.")); return; }
+  visible.forEach(record => {
+    const card = element("article", "reminder-card");
+    const header = element("div", "card-heading");
+    header.append(element("strong", "", record.tipo === "interno" ? record.destinatario || "Aviso interno" : record.nombre || "Cliente"));
+    header.append(element("span", "badge " + record.estado, labels[record.estado] || record.estado));
+    card.append(header);
+    const due = active(record) && time(record.fechaNotificacion) <= Date.now();
+    card.append(element("p", due ? "due" : "meta", (due ? "Para recordar · " : "Aviso · ") + format(record.fechaNotificacion)));
+    if (record.tipo !== "interno") card.append(element("p", "meta", [record.cedula && "Cédula " + record.cedula, record.telefono, record.medio].filter(Boolean).join(" · ")));
+    card.append(element("p", "description", record.descripcion || ""));
+    if (record.tecnico) card.append(element("p", "meta", "Técnico · " + record.tecnico));
+    if (record.ayudas) card.append(element("p", "meta", "Ayudas · " + record.ayudas));
+    const actions = element("div", "card-actions");
+    const select = element("select"); select.setAttribute("aria-label", "Cambiar estado");
+    Object.entries(labels).forEach(([value, label]) => { const option = element("option", "", label); option.value = value; select.append(option); });
+    select.value = record.estado;
+    select.addEventListener("change", () => changeStatus(record, select));
+    const button = element("button", "secondary", "Editar"); button.type = "button"; button.addEventListener("click", () => edit(record));
+    actions.append(select, button); card.append(actions); list.append(card);
+  });
+}
+function readReminderData() {
+  const values = Object.fromEntries(new FormData(form));
+  const date = new Date(values.fechaNotificacion);
+  if (!Number.isFinite(date.getTime())) throw new Error("Selecciona una fecha válida.");
+  const client = values.tipo === "cliente";
+  if (client && (!values.nombre.trim() || !values.cedula.trim() || !values.telefono.trim())) {
+    throw new Error("Completa el nombre, la cédula y el teléfono del cliente.");
+  }
+  if (!client && !(values.destinatario || "").trim()) throw new Error("Escribe a quién debes avisar.");
+  if (!values.descripcion.trim()) throw new Error("Escribe una descripción del recordatorio.");
+  return {
+    tipo:values.tipo, nombre:client ? values.nombre.trim() : "", cedula:client ? values.cedula.trim() : "",
+    telefono:client ? values.telefono.trim() : "", medio:client ? values.medio : "",
+    destinatario:client ? "" : (values.destinatario || "").trim(),
+    descripcion:values.descripcion.trim(), fechaNotificacion:date.toISOString(),
+    tecnico:window.parent.INTERCOL_FIREBASE.canonicalizeTechnician(values.tecnico || ""),
+    asesor:advisor.nombre, estado:values.estado, ayudas:(values.ayudas || "").trim()
+  };
+}
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!advisor || !firebase?.saveReminder) { formStatus.textContent = "Inicia sesión para guardar."; return; }
+  if (!form.reportValidity()) return;
+  let data;
+  try { data = readReminderData(); } catch (error) { formStatus.textContent = error.message; return; }
+  const button = document.querySelector("#save"); button.disabled = true;
+  try {
+    await firebase.saveReminder(editingId, data);
+    const wasEditing = Boolean(editingId); reset();
+    formStatus.textContent = wasEditing ? "Recordatorio actualizado." : "Recordatorio guardado.";
+  } catch (error) {
+    formStatus.textContent = errorText(error);
+  }
+  finally { button.disabled = false; }
+});
+form.elements.tipo.addEventListener("change", syncType);
+document.querySelector("#cancelEdit").addEventListener("click", () => { reset(); });
+search.addEventListener("input", render);
+filters.forEach(button => button.addEventListener("click", () => { filter = button.dataset.filter; render(); }));
+const alertsButton = document.querySelector("#enableAlerts");
+const alertStatus = document.querySelector("#alertStatus");
+function alertLabel() {
+  const api = window.parent.Notification;
+  alertsButton.disabled = !api || api.permission === "granted" || api.permission === "denied";
+  alertsButton.textContent = !api ? "Alertas no disponibles" : api.permission === "granted" ? "Alertas activadas" : api.permission === "denied" ? "Alertas bloqueadas" : "Activar alertas del navegador";
+  alertStatus.textContent = "Mantén INTERCOL abierto para recibir avisos programados.";
+}
+alertsButton.addEventListener("click", async () => {
+  try { await window.parent.Notification.requestPermission(); alertLabel(); }
+  catch { alertStatus.textContent = "No se pudieron activar las alertas del navegador."; }
+});
+window.addEventListener("message", event => {
+  if (event.source !== window.parent) return;
+  if (event.data?.type === "INTERCOL_THEME") {
+    document.documentElement.dataset.theme = event.data.theme;
+    Object.entries(event.data.variables || {}).forEach(([key, value]) => document.documentElement.style.setProperty(key, value));
+  }
+  if (event.data?.type !== "INTERCOL_AUTH_STATE") return;
+  stopSync?.(); stopTechnicians?.(); stopSync = stopTechnicians = null;
+  advisor = event.data.user && event.data.profile ? { uid:event.data.user.uid, nombre:event.data.profile.asesor || event.data.profile.usuario || "Asesor" } : null;
+  records = []; listState = "loading"; reset(); render();
+  if (!advisor || !firebase?.subscribeReminders) { listState = "unavailable"; listStatus.textContent = "Inicia sesión para consultar tus recordatorios."; return; }
+  listStatus.textContent = "Cargando recordatorios…";
+  stopSync = firebase.subscribeReminders(advisor.uid, items => { records = items; listState = "ready"; listStatus.textContent = ""; render(); }, error => { listState = "error"; listStatus.textContent = errorText(error); render(); });
+  stopTechnicians = firebase.subscribeTechnicians(names => {
+    const options = document.querySelector("#technicianOptions"); options.replaceChildren();
+    names.forEach(name => { const option = element("option"); option.value = name; options.append(option); });
+  }, () => {});
+});
+reset(); render(); alertLabel();
+let dueSignature = "";
+setInterval(() => {
+  const next = records.filter(record => active(record) && time(record.fechaNotificacion) <= Date.now()).map(record => record.id).join("|");
+  if (next !== dueSignature) { dueSignature = next; render(); }
+}, 15000);
+window.parent.postMessage({ type:"INTERCOL_SECTION_READY" }, "*");

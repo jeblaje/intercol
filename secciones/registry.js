@@ -7,6 +7,14 @@
  */
 window.INTERCOL_SECTIONS = [
   {
+    id: "recordatorios",
+    name: "Recordatorios",
+    description: "Agenda compromisos y recibe avisos para darles seguimiento.",
+    icon: "◴",
+    path: "secciones/recordatorios/index.html?v=2",
+    requiresAuth: true
+  },
+  {
     id: "mensajes-temporales",
     name: "Mensajes temporales",
     description: "Crea y administra mensajes que aparecen en el dashboard hasta su vencimiento.",
@@ -67,7 +75,7 @@ window.INTERCOL_SECTIONS = [
     name: "Evidencias",
     description: "Registra y revisa evidencias, errores detectados y fechas de instalación.",
     icon: "▧",
-    path: "secciones/evidencias/index.html?v=20261224-instalacion-v1",
+    path: "secciones/evidencias/index.html?v=20261224-sin-copia-v1",
     requiresAuth: true,
     sharedWithAllAdvisors: true
   },

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Recordatorios · INTERCOL</title>
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <main class="reminders">
+    <header class="heading">
+      <div><span class="eyebrow">SEGUIMIENTO</span><h1>Recordatorios</h1><p>Organiza compromisos y recibe avisos cuando llegue el momento.</p></div>
+      <button type="button" id="enableAlerts" class="secondary">Activar alertas del navegador</button>
+    </header>
+    <p id="alertStatus" class="hint" role="status"></p>
+    <div class="layout">
+      <section class="panel">
+        <header><h2 id="formTitle">Nuevo recordatorio</h2><p>Programa un seguimiento.</p></header>
+        <form id="reminderForm">
+          <label>Tipo<select name="tipo"><option value="cliente">Seguimiento de cliente</option><option value="interno">Aviso interno</option></select></label>
+          <div id="clientFields" class="fields">
+            <label>Nombre del cliente<input name="nombre" maxlength="120" placeholder="Nombre completo"></label>
+            <div class="row">
+              <label>Cédula<input name="cedula" maxlength="30" placeholder="Número"></label>
+              <label>Teléfono de contacto<input name="telefono" type="tel" maxlength="40" placeholder="Número"></label>
+            </div>
+            <label>Medio de contacto<select name="medio"><option value="chat">Chat</option><option value="llamada">Llamada</option></select></label>
+          </div>
+          <label id="recipientField" hidden>Persona a quien debes avisar<input name="destinatario" maxlength="120" placeholder="Nombre del superior o equipo"><small>El recordatorio llegará a tu cuenta.</small></label>
+          <label>Descripción<textarea name="descripcion" rows="4" maxlength="2000" required placeholder="Qué se hizo y qué queda por hacer"></textarea></label>
+          <label>Fecha y hora de notificación<input name="fechaNotificacion" type="datetime-local" required></label>
+          <div class="row">
+            <label>Técnico <small>Opcional</small><input name="tecnico" list="technicianOptions" maxlength="100" placeholder="Seleccionar"><datalist id="technicianOptions"></datalist></label>
+            <label>Asesor<input name="asesor" readonly></label>
+          </div>
+          <label>Estado<select name="estado"><option value="pendiente">Pendiente</option><option value="en_progreso">En progreso</option><option value="finalizado">Finalizado</option><option value="cancelado">Cancelado</option></select></label>
+          <label>Ayudas <small>Opcional</small><textarea name="ayudas" rows="2" maxlength="1000" placeholder="A quién informaste o quién te está ayudando"></textarea></label>
+          <div class="actions"><button type="button" id="cancelEdit" class="secondary" hidden>Cancelar edición</button><button type="submit" class="primary" id="save">Guardar</button></div>
+          <p id="formStatus" class="hint" role="status"></p>
+        </form>
+      </section>
+      <section class="panel list-panel">
+        <header><h2>Mis recordatorios <span id="count"></span></h2><p>Consulta y actualiza tus pendientes.</p></header>
+        <div class="list-tools">
+          <input id="search" type="search" placeholder="Buscar cliente o descripción" aria-label="Buscar recordatorios">
+          <div class="filters" role="group" aria-label="Filtrar por estado">
+            <button type="button" data-filter="" class="active" aria-pressed="true">Todos</button>
+            <button type="button" data-filter="pendiente" aria-pressed="false">Pendiente</button>
+            <button type="button" data-filter="en_progreso" aria-pressed="false">En progreso</button>
+            <button type="button" data-filter="finalizado" aria-pressed="false">Finalizado</button>
+            <button type="button" data-filter="cancelado" aria-pressed="false">Cancelado</button>
+          </div>
+        </div>
+        <p id="listStatus" class="hint" role="status">Cargando recordatorios…</p>
+        <div id="reminderList" class="reminder-list"></div>
+      </section>
+    </div>
+  </main>
+  <script src="script.js?v=4"></script>
+</body>
+</html>

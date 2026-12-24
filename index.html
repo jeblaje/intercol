@@ -78,13 +78,14 @@
 
       <section class="content" id="content"></section>
       <div id="invoiceAlertHost" class="invoice-alert-host" aria-live="assertive" aria-relevant="additions text"></div>
+      <div id="reminderAlertHost" class="reminder-alert-host" aria-live="polite"></div>
     </main>
   </div>
 
-  <script src="secciones/registry.js?v=20261224-instalacion-v1"></script>
-  <script src="app.js?v=20261223-firebase-diagnostic-v1"></script>
+  <script src="secciones/registry.js?v=20261224-fechas-separadas-v1"></script>
+  <script src="app.js?v=20261224-fechas-separadas-v1"></script>
   <script type="module">
-    import("./admin/firebase-config.js?v=20261224-instalacion-v1").catch(error => {
+    import("./admin/firebase-config.js?v=20261224-fechas-separadas-v1").catch(error => {
       const detail = `No se pudo inicializar Firebase: ${error?.message || error}`;
       window.__INTERCOL_FIREBASE_LOAD_ERROR = detail;
       console.error(detail, error);

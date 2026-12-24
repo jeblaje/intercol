@@ -93,11 +93,13 @@ function render() {
   const wanted = activeStatusFilter;
   const from = dateFrom.value;
   const to = dateTo.value;
+  const invalidRange = Boolean(from && to && from > to);
+  document.querySelector("#dateFilterStatus").textContent = invalidRange ? "La fecha inicial debe ser anterior o igual a la final. Corrige el rango o pulsa Limpiar." : "";
   const visible = records.filter(record => {
     const installationDate = dateKey(record.fechaInstalacion);
     const currentStatus = evidenceStatus(record);
     const searchable = [record.nombre, record.cedula, record.direccion, record.barrio, record.tecnico, record.asesor, currentStatus, record.numeroTv, record.notas, ...errorNames(record)].map(normalized).join(" ");
-    return (!wanted || currentStatus === wanted)
+    return !invalidRange && (!wanted || currentStatus === wanted)
       && (!term || searchable.includes(term))
       && (!from || (installationDate && installationDate >= from))
       && (!to || (installationDate && installationDate <= to));
@@ -121,7 +123,7 @@ function render() {
       return `<label class="todo-error${done ? " is-corrected" : ""}"><input type="checkbox" data-correct-error="${escapeHtml(key)}" data-record-id="${escapeHtml(record.id)}"${done ? " checked" : ""}><span>${escapeHtml(errorLabels[key] || key)}${key === "tv" && record.numeroTv ? ` · N.º ${escapeHtml(record.numeroTv)}` : ""}</span></label>`;
     }).join("");
     const notes = String(record.notas || "").trim() ? `<div class="evidence-notes"><strong>Notas:</strong> ${escapeHtml(record.notas)}</div>` : "";
-    return `<article class="evidence-card"><div><div class="evidence-top"><strong>${escapeHtml(record.nombre)}</strong><span class="status-badge status-${escapeHtml(currentStatus)}">${escapeHtml(statusLabels[currentStatus] || currentStatus)}</span></div><div class="evidence-meta">Cédula: ${escapeHtml(record.cedula)} · Barrio: ${escapeHtml(record.barrio)} · Fecha de instalación: ${escapeHtml(dateLabel(record.fechaInstalacion))}</div><div class="evidence-meta">Dirección: ${escapeHtml(record.direccion)} · Técnico: ${escapeHtml(record.tecnico)} · Asesor: ${escapeHtml(record.asesor)}</div>${todos ? `<div class="todo-errors" aria-label="Errores por corregir">${todos}</div>` : '<div class="evidence-meta">Sin errores marcados</div>'}${notes}${evidenceLinks(record)}${historyMarkup(record)}</div><div class="evidence-actions"><button type="button" data-edit="${escapeHtml(record.id)}">Editar</button><button type="button" class="delete" data-delete="${escapeHtml(record.id)}">Eliminar</button></div></article>`;
+    return `<article class="evidence-card"><div><div class="evidence-top"><strong>${escapeHtml(record.nombre)}</strong><span class="status-badge status-${escapeHtml(currentStatus)}">${escapeHtml(statusLabels[currentStatus] || currentStatus)}</span></div><div class="evidence-meta">Cédula: ${escapeHtml(record.cedula)} · Barrio: ${escapeHtml(record.barrio)} · Fecha de instalación: ${escapeHtml(dateLabel(record.fechaInstalacion))}${record.fechaCorreccion ? ` · Corrección anterior: ${escapeHtml(dateLabel(record.fechaCorreccion))}` : ""}</div><div class="evidence-meta">Dirección: ${escapeHtml(record.direccion)} · Técnico: ${escapeHtml(record.tecnico)} · Asesor: ${escapeHtml(record.asesor)}</div>${todos ? `<div class="todo-errors" aria-label="Errores por corregir">${todos}</div>` : '<div class="evidence-meta">Sin errores marcados</div>'}${notes}${evidenceLinks(record)}${historyMarkup(record)}</div><div class="evidence-actions"><button type="button" data-edit="${escapeHtml(record.id)}">Editar</button><button type="button" class="delete" data-delete="${escapeHtml(record.id)}">Eliminar</button></div></article>`;
   }).join("");
   const empty = document.querySelector("#emptyState");
   empty.hidden = visible.length > 0;
@@ -188,10 +190,18 @@ form.addEventListener("submit", async event => {
     setStatus("La conexión de INTERCOL no cargó las funciones de Evidencias. Recarga la página con Ctrl+F5.", true);
     return;
   }
-  const data = collectData();
   const button = document.querySelector("#saveButton");
+  let data;
+  try { data = collectData(); }
+  catch (error) { setStatus(error?.message || "No se pudieron preparar los datos.", true); return; }
+  const controls = [...form.querySelectorAll("input, select, textarea")].map(input => [input, input.disabled]);
+  controls.forEach(([input]) => { input.disabled = true; });
   button.disabled = true;
+  button.textContent = "Guardando…";
   setStatus(editingId ? "Guardando cambios…" : "Guardando evidencia…");
+  const waiting = setTimeout(() => {
+    setStatus("Firebase todavía no confirma el guardado. No repitas el envío mientras está pendiente.", true);
+  }, 15000);
   try {
     if (editingId) await firebase.updateEvidenceRecord(editingId, data, advisor.nombre);
     else await firebase.createEvidenceRecord(data, advisor.nombre);
@@ -200,10 +210,13 @@ form.addEventListener("submit", async event => {
   } catch (error) {
     console.error("No se pudo guardar la evidencia:", error);
     const code = String(error?.code || "").replace(/^firestore\//, "");
-    setStatus(code === "permission-denied"
-      ? "Firebase bloqueó el guardado. Publica las reglas completas de evidencias y habilita Crear en tu rol."
-      : `No se pudo guardar${code ? ` (${code})` : ""}: ${error?.message || "revisa la conexión e inténtalo de nuevo."}`, true);
-  } finally { button.disabled = false; }
+    setStatus(`No se pudo guardar${code ? ` (${code})` : ""}: ${error?.message || "revisa la conexión e inténtalo de nuevo."}`, true);
+  } finally {
+    clearTimeout(waiting);
+    controls.forEach(([input, disabled]) => { input.disabled = disabled; });
+    button.disabled = false;
+    button.textContent = editingId ? "Guardar cambios" : "Guardar evidencia";
+  }
 });
 document.querySelector("#cancelEdit").addEventListener("click", () => { resetForm(); setStatus(""); });
 form.querySelectorAll('input[name="errores"]').forEach(input => input.addEventListener("change", () => { if (input === tvError) syncTvNumber(); updateStatePreview(); }));

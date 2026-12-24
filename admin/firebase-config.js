@@ -236,6 +236,18 @@ export function updateChatTyping(uid, conversationId = "") {
   return updateDoc(doc(chatDirectory, uid), { typingConversationId: String(conversationId || ""), typingUntil: conversationId ? Timestamp.fromMillis(Date.now() + 7000) : null, lastSeenAt: serverTimestamp(), updatedAt: serverTimestamp() });
 }
 export function subscribePaymentNotifications(uid, onChange, onError) { return onSnapshot(query(paymentNotifications, where("asesorUid", "==", uid)), snapshot => onChange(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))), onError); }
+const reminders = collection(firestore, "recordatorios");
+export function subscribeReminders(uid, onChange, onError) {
+  return onSnapshot(query(reminders, where("asesorUid", "==", uid)), snapshot => onChange(snapshot.docs.map(item => ({ id:item.id, ...item.data() }))), onError);
+}
+export function saveReminder(id, data) {
+  const user = auth.currentUser;
+  if (!user) return Promise.reject(new Error("Inicia sesión para guardar el recordatorio."));
+  const record = { ...data, asesorUid:user.uid, actualizadoEn:serverTimestamp() };
+  if (id) return updateDoc(doc(reminders, id), record);
+  return addDoc(reminders, { ...record, creadoEn:serverTimestamp() });
+}
+export function deleteReminder(id) { return deleteDoc(doc(reminders, id)); }
 function pendingInvoiceExistsError() { const error = new Error("Ya hay una revisión pendiente para esta cédula. Verifícala antes de agregar otra."); error.code = "invoice-pending-exists"; return error; }
 async function assertNoPendingInvoice(advisorUid, customerId, exceptId = "") {
   const normalizedId = normalizeCustomerId(customerId);
@@ -275,7 +287,7 @@ function normalizeEvidenceData(data) {
 const evidenceNotesPrefix = "INTERCOL_EVIDENCIA_V1\n";
 const evidenceHistoryFields = ["nombre", "cedula", "direccion", "barrio", "tecnico", "estado", "fechaInstalacion", "errores", "erroresCorregidos", "notas", "numeroTv"];
 function unpackEvidence(data) {
-  data = { ...data, fechaInstalacion: data.fechaInstalacion ?? data.fechaCorreccion ?? "" };
+  data = { ...data, fechaInstalacion: data.fechaInstalacion ?? "" };
   const raw = String(data.notas || "");
   if (raw.startsWith(evidenceNotesPrefix)) {
     try {
@@ -795,6 +807,9 @@ window.INTERCOL_FIREBASE = { app: firebaseApp, db: firestore, auth, observeAuth,
 window.INTERCOL_FIREBASE.completeClientProfileStep = completeClientProcessStep;
 window.INTERCOL_FIREBASE.canonicalizeTechnician = canonicalizeTechnician;
 window.INTERCOL_FIREBASE.subscribeAdvisorOptions = subscribeAdvisorOptions;
+window.INTERCOL_FIREBASE.subscribeReminders = subscribeReminders;
+window.INTERCOL_FIREBASE.saveReminder = saveReminder;
+window.INTERCOL_FIREBASE.deleteReminder = deleteReminder;
 window.INTERCOL_FIREBASE.listManagedTechnicians = listManagedTechnicians;
 window.INTERCOL_FIREBASE.manageTechnicians = manageTechnicians;
 window.dispatchEvent(new Event("intercol-firebase-ready"));

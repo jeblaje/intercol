@@ -938,6 +938,72 @@ function startInvoiceNotificationSync() {
   }, error => console.error("No se pudieron revisar las alertas de facturas:", error));
 }
 setInterval(fireInvoiceBrowserAlerts, 15000);
+let reminderSyncStop = null;
+let reminderSyncUid = null;
+let personalReminders = [];
+let reminderAlertSignature = "";
+const hiddenReminderAlerts = new Set();
+function reminderAlertKey(record) {
+  return "intercol_recordatorio_" + reminderSyncUid + "_" + record.id + "_" + record.fechaNotificacion;
+}
+function renderReminderAlerts() {
+  const host = $("#reminderAlertHost");
+  if (!host) return;
+  const due = personalReminders.filter(record => ["pendiente", "en_progreso"].includes(record.estado) &&
+    Number.isFinite(Date.parse(record.fechaNotificacion)) && Date.parse(record.fechaNotificacion) <= Date.now());
+  const signature = JSON.stringify([reminderSyncUid, "Notification" in window ? Notification.permission : "", due.map(record => {
+    const key = reminderAlertKey(record);
+    let hidden = hiddenReminderAlerts.has(key);
+    try { hidden ||= localStorage.getItem(key + "_oculto") === "1"; } catch { /* Storage may be unavailable. */ }
+    return [key, record.nombre, record.destinatario, record.descripcion, hidden];
+  })]);
+  if (signature === reminderAlertSignature) return;
+  reminderAlertSignature = signature;
+  host.replaceChildren();
+  due.forEach(record => {
+    const key = reminderAlertKey(record);
+    let dismissed = hiddenReminderAlerts.has(key);
+    try { dismissed ||= localStorage.getItem(key + "_oculto") === "1"; } catch { /* Storage may be unavailable. */ }
+    if (!dismissed) {
+      const card = document.createElement("article"); card.className = "invoice-alert-card reminder-alert-card";
+      const header = document.createElement("div"); header.className = "invoice-alert-header";
+      const title = document.createElement("strong"); title.textContent = "Recordatorio pendiente";
+      const close = document.createElement("button"); close.type = "button"; close.className = "invoice-alert-dismiss";
+      close.textContent = "×"; close.setAttribute("aria-label", "Ocultar aviso");
+      close.addEventListener("click", () => {
+        hiddenReminderAlerts.add(key);
+        try { localStorage.setItem(key + "_oculto", "1"); } catch { /* Keep the in-memory dismissal. */ }
+        renderReminderAlerts();
+      });
+      header.append(title, close);
+      const details = document.createElement("p");
+      details.textContent = [record.nombre || record.destinatario, record.descripcion].filter(Boolean).join(" · ");
+      const actions = document.createElement("div"); actions.className = "invoice-alert-actions";
+      const open = document.createElement("button"); open.type = "button"; open.textContent = "Ver recordatorios";
+      open.addEventListener("click", () => openSection("recordatorios"));
+      actions.append(open); card.append(header, details, actions); host.append(card);
+    }
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        if (localStorage.getItem(key + "_enviado") === "1") return;
+        const notification = new Notification("Recordatorio de INTERCOL", { body:record.descripcion || "Tienes un seguimiento pendiente.", tag:"recordatorio-" + record.id });
+        notification.onclick = () => { window.focus(); openSection("recordatorios"); notification.close(); };
+        localStorage.setItem(key + "_enviado", "1");
+      } catch { /* Some browsers do not support desktop notifications. */ }
+    }
+  });
+}
+function startReminderSync() {
+  const firebase = window.INTERCOL_FIREBASE;
+  const uid = state.advisorProfile ? state.currentUser?.uid : null;
+  if (uid === reminderSyncUid && reminderSyncStop) return;
+  reminderSyncStop?.(); reminderSyncStop = null; reminderSyncUid = uid || null; personalReminders = [];
+  renderReminderAlerts();
+  if (!uid || !firebase?.subscribeReminders) return;
+  reminderSyncStop = firebase.subscribeReminders(uid, items => { personalReminders = items; renderReminderAlerts(); },
+    error => console.warn("No se pudieron cargar los avisos de recordatorios:", error));
+}
+setInterval(renderReminderAlerts, 15000);
 let stopChatUnreadSync = null;
 let chatUnreadSubscriptionKey = null;
 function startChatUnreadSync() {
@@ -993,6 +1059,7 @@ async function handleAdvisorAuth(user) {
   renderSidebar();
   startChatUnreadSync();
   startInvoiceNotificationSync();
+  startReminderSync();
   const active = state.sections.find(item => item.id === state.activeSectionId);
   if (active && !canViewSection(active.id)) openSection(active.id);
   else if (active?.requiresAuth && (!state.currentUser || !state.advisorProfile)) openSection("acceso");
