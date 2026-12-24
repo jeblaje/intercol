@@ -84,7 +84,7 @@
   <script src="secciones/registry.js?v=20261223-firebase-wait-v1"></script>
   <script src="app.js?v=20261223-firebase-diagnostic-v1"></script>
   <script type="module">
-    import("./admin/firebase-config.js?v=20261223-firebase-diagnostic-v2").catch(error => {
+    import("./admin/firebase-config.js?v=20261223-firebase-diagnostic-v3").catch(error => {
       const detail = `No se pudo inicializar Firebase: ${error?.message || error}`;
       window.__INTERCOL_FIREBASE_LOAD_ERROR = detail;
       console.error(detail, error);
