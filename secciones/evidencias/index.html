@@ -33,7 +33,7 @@
             <label>Técnico<input name="tecnico" list="technicianOptions" autocomplete="off" required maxlength="100" placeholder="Selecciona o escribe un técnico"><datalist id="technicianOptions"></datalist></label>
             <label>Asesor<input name="asesor" readonly aria-readonly="true" placeholder="Se completa con tu sesión"></label>
             <label>Estado automático<input name="estado" value="pendiente" readonly aria-readonly="true"></label>
-            <label>Fecha de corrección<input name="fechaCorreccion" type="date" required></label>
+            <label>Fecha de instalación<input name="fechaInstalacion" type="date" required></label>
           </div>
 
           <fieldset class="error-fieldset">
@@ -61,10 +61,10 @@
       </section>
 
       <section class="panel list-panel">
-        <header class="panel-heading list-heading"><div class="step-number">02</div><div class="list-title"><h2>Seguimiento de evidencias <span id="recordCount">0</span></h2><p>Consulta los errores registrados y su fecha de corrección.</p></div><button type="button" class="secondary-button" id="clearFilters">Limpiar</button></header>
+        <header class="panel-heading list-heading"><div class="step-number">02</div><div class="list-title"><h2>Seguimiento de evidencias <span id="recordCount">0</span></h2><p>Consulta los errores registrados y su fecha de instalación.</p></div><button type="button" class="secondary-button" id="clearFilters">Limpiar</button></header>
         <div class="list-toolbar"><input id="searchInput" type="search" placeholder="Buscar por nombre, cédula, barrio, técnico, error o nota"></div>
         <div class="status-filters" role="group" aria-label="Filtrar evidencias por estado"><button type="button" data-status-filter="" aria-pressed="true" class="active">Todas</button><button type="button" data-status-filter="pendiente" aria-pressed="false">Pendiente</button><button type="button" data-status-filter="en_progreso" aria-pressed="false">En progreso</button><button type="button" data-status-filter="corregida" aria-pressed="false">Corregida</button></div>
-        <div class="date-filters"><label>Corrección desde<input id="dateFrom" type="date"></label><label>Corrección hasta<input id="dateTo" type="date"></label></div>
+        <div class="date-filters"><label>Instalación desde<input id="dateFrom" type="date"></label><label>Instalación hasta<input id="dateTo" type="date"></label></div>
         <p id="listStatus" class="list-status" role="status" aria-live="polite"></p>
         <div id="recordList" class="record-list"></div>
         <p id="emptyState" class="empty-state">Aún no hay evidencias registradas.</p>
@@ -72,6 +72,6 @@
     </section>
     <p class="privacy-note">Las evidencias registradas son compartidas con todos los asesores.</p>
   </main>
-  <script src="script.js?v=20261224-personal-v1"></script>
+  <script src="script.js?v=20261224-instalacion-v1"></script>
 </body>
 </html>

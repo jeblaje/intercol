@@ -65,9 +65,9 @@ window.INTERCOL_SECTIONS = [
   {
     id: "evidencias",
     name: "Evidencias",
-    description: "Registra y revisa evidencias, errores detectados y fechas de corrección.",
+    description: "Registra y revisa evidencias, errores detectados y fechas de instalación.",
     icon: "▧",
-    path: "secciones/evidencias/index.html?v=20261224-personal-v1",
+    path: "secciones/evidencias/index.html?v=20261224-instalacion-v1",
     requiresAuth: true,
     sharedWithAllAdvisors: true
   },

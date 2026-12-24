@@ -21,7 +21,7 @@ let editingRecord = null;
 let editingCorrectedErrors = [];
 let activeStatusFilter = "";
 const openHistories = new Set();
-const historyFieldLabels = { nombre:"Nombre", cedula:"Cédula", direccion:"Dirección", barrio:"Barrio", tecnico:"Técnico", estado:"Estado", fechaCorreccion:"Fecha de corrección", errores:"Errores", erroresCorregidos:"Errores corregidos", notas:"Notas", numeroTv:"Número de TV" };
+const historyFieldLabels = { nombre:"Nombre", cedula:"Cédula", direccion:"Dirección", barrio:"Barrio", tecnico:"Técnico", estado:"Estado", fechaInstalacion:"Fecha de instalación", fechaCorreccion:"Fecha de corrección", errores:"Errores", erroresCorregidos:"Errores corregidos", notas:"Notas", numeroTv:"Número de TV" };
 
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
 const localToday = () => { const date = new Date(); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -47,7 +47,7 @@ function resetForm() {
   form.elements.recordId.value = "";
   form.elements.asesor.value = advisor?.nombre || "";
   form.elements.estado.value = "pendiente";
-  form.elements.fechaCorreccion.value = localToday();
+  form.elements.fechaInstalacion.value = localToday();
   editingId = "";
   editingRecord = null;
   editingCorrectedErrors = [];
@@ -94,14 +94,14 @@ function render() {
   const from = dateFrom.value;
   const to = dateTo.value;
   const visible = records.filter(record => {
-    const correctionDate = dateKey(record.fechaCorreccion);
+    const installationDate = dateKey(record.fechaInstalacion);
     const currentStatus = evidenceStatus(record);
     const searchable = [record.nombre, record.cedula, record.direccion, record.barrio, record.tecnico, record.asesor, currentStatus, record.numeroTv, record.notas, ...errorNames(record)].map(normalized).join(" ");
     return (!wanted || currentStatus === wanted)
       && (!term || searchable.includes(term))
-      && (!from || (correctionDate && correctionDate >= from))
-      && (!to || (correctionDate && correctionDate <= to));
-  }).sort((a, b) => dateKey(a.fechaCorreccion).localeCompare(dateKey(b.fechaCorreccion)) || String(a.nombre).localeCompare(String(b.nombre), "es"));
+      && (!from || (installationDate && installationDate >= from))
+      && (!to || (installationDate && installationDate <= to));
+  }).sort((a, b) => dateKey(a.fechaInstalacion).localeCompare(dateKey(b.fechaInstalacion)) || String(a.nombre).localeCompare(String(b.nombre), "es"));
 
   document.querySelector("#totalCount").textContent = records.length;
   document.querySelector("#pendingCount").textContent = records.filter(record => evidenceStatus(record) === "pendiente").length;
@@ -121,7 +121,7 @@ function render() {
       return `<label class="todo-error${done ? " is-corrected" : ""}"><input type="checkbox" data-correct-error="${escapeHtml(key)}" data-record-id="${escapeHtml(record.id)}"${done ? " checked" : ""}><span>${escapeHtml(errorLabels[key] || key)}${key === "tv" && record.numeroTv ? ` · N.º ${escapeHtml(record.numeroTv)}` : ""}</span></label>`;
     }).join("");
     const notes = String(record.notas || "").trim() ? `<div class="evidence-notes"><strong>Notas:</strong> ${escapeHtml(record.notas)}</div>` : "";
-    return `<article class="evidence-card"><div><div class="evidence-top"><strong>${escapeHtml(record.nombre)}</strong><span class="status-badge status-${escapeHtml(currentStatus)}">${escapeHtml(statusLabels[currentStatus] || currentStatus)}</span></div><div class="evidence-meta">Cédula: ${escapeHtml(record.cedula)} · Barrio: ${escapeHtml(record.barrio)} · Fecha de corrección: ${escapeHtml(dateLabel(record.fechaCorreccion))}</div><div class="evidence-meta">Dirección: ${escapeHtml(record.direccion)} · Técnico: ${escapeHtml(record.tecnico)} · Asesor: ${escapeHtml(record.asesor)}</div>${todos ? `<div class="todo-errors" aria-label="Errores por corregir">${todos}</div>` : '<div class="evidence-meta">Sin errores marcados</div>'}${notes}${evidenceLinks(record)}${historyMarkup(record)}</div><div class="evidence-actions"><button type="button" data-edit="${escapeHtml(record.id)}">Editar</button><button type="button" class="delete" data-delete="${escapeHtml(record.id)}">Eliminar</button></div></article>`;
+    return `<article class="evidence-card"><div><div class="evidence-top"><strong>${escapeHtml(record.nombre)}</strong><span class="status-badge status-${escapeHtml(currentStatus)}">${escapeHtml(statusLabels[currentStatus] || currentStatus)}</span></div><div class="evidence-meta">Cédula: ${escapeHtml(record.cedula)} · Barrio: ${escapeHtml(record.barrio)} · Fecha de instalación: ${escapeHtml(dateLabel(record.fechaInstalacion))}</div><div class="evidence-meta">Dirección: ${escapeHtml(record.direccion)} · Técnico: ${escapeHtml(record.tecnico)} · Asesor: ${escapeHtml(record.asesor)}</div>${todos ? `<div class="todo-errors" aria-label="Errores por corregir">${todos}</div>` : '<div class="evidence-meta">Sin errores marcados</div>'}${notes}${evidenceLinks(record)}${historyMarkup(record)}</div><div class="evidence-actions"><button type="button" data-edit="${escapeHtml(record.id)}">Editar</button><button type="button" class="delete" data-delete="${escapeHtml(record.id)}">Eliminar</button></div></article>`;
   }).join("");
   const empty = document.querySelector("#emptyState");
   empty.hidden = visible.length > 0;
@@ -133,7 +133,7 @@ function beginEdit(record) {
   editingId = record.id;
   editingRecord = record;
   form.elements.recordId.value = record.id;
-  ["nombre", "cedula", "direccion", "barrio", "tecnico", "estado", "fechaCorreccion"].forEach(key => { form.elements[key].value = record[key] || ""; });
+  ["nombre", "cedula", "direccion", "barrio", "tecnico", "estado", "fechaInstalacion"].forEach(key => { form.elements[key].value = record[key] || ""; });
   technicianInput.value = firebase?.canonicalizeTechnician?.(record.tecnico) || String(record.tecnico || "").toLocaleUpperCase("es");
   form.elements.asesor.value = advisor?.nombre || "";
   const errors = Array.isArray(record.errores) ? record.errores : [];
@@ -266,6 +266,6 @@ technicianInput.addEventListener("input", () => {
 });
 window.parent.postMessage({ type:"INTERCOL_SECTION_READY" }, "*");
 new ResizeObserver(() => window.parent.postMessage({ type:"INTERCOL_SECTION_RESIZE", height:document.documentElement.scrollHeight }, "*")).observe(document.documentElement);
-form.elements.fechaCorreccion.value = localToday();
+form.elements.fechaInstalacion.value = localToday();
 syncTvNumber();
 render();

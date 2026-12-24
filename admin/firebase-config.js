@@ -273,8 +273,9 @@ function normalizeEvidenceData(data) {
   };
 }
 const evidenceNotesPrefix = "INTERCOL_EVIDENCIA_V1\n";
-const evidenceHistoryFields = ["nombre", "cedula", "direccion", "barrio", "tecnico", "estado", "fechaCorreccion", "errores", "erroresCorregidos", "notas", "numeroTv"];
+const evidenceHistoryFields = ["nombre", "cedula", "direccion", "barrio", "tecnico", "estado", "fechaInstalacion", "errores", "erroresCorregidos", "notas", "numeroTv"];
 function unpackEvidence(data) {
+  data = { ...data, fechaInstalacion: data.fechaInstalacion ?? data.fechaCorreccion ?? "" };
   const raw = String(data.notas || "");
   if (raw.startsWith(evidenceNotesPrefix)) {
     try {
