@@ -167,7 +167,6 @@ service cloud.firestore {
       allow delete: if false;
     }
     match /loginAliases/{username} {
-      // The login page can resolve a known username, but cannot enumerate usernames.
       allow get: if true;
       allow list: if false;
       allow create: if signedIn()
@@ -327,20 +326,6 @@ service cloud.firestore {
       allow update: if signedIn() && (isSystemAdmin() || (resource.data.asesorCreadorUid == request.auth.uid && hasSectionPermission('retiros-tv', 'editar') && request.resource.data.asesorCreadorUid == request.auth.uid));
       allow delete: if signedIn() && (isSystemAdmin() || (resource.data.asesorCreadorUid == request.auth.uid && hasSectionPermission('retiros-tv', 'eliminar')));
     }
-    match /recordatorios/{reminderId} {
-      function canUseReminders(action) {
-        return hasSectionPermission('recordatorios', action) || hasAdministratorRole();
-      }
-      allow read: if signedIn() && canUseReminders('ver');
-      allow create: if signedIn() && canUseReminders('crear')
-        && request.resource.data.keys().hasOnly(['tipo', 'nombre', 'cedula', 'telefono', 'medio', 'destinatario', 'descripcion', 'fechaNotificacion', 'tecnico', 'asesor', 'estado', 'ayudas', 'asesorUid', 'creadoEn', 'actualizadoEn'])
-        && request.resource.data.asesorUid == request.auth.uid
-        && request.resource.data.estado in ['pendiente', 'en_progreso', 'finalizado', 'cancelado'];
-      allow update: if signedIn() && canUseReminders('editar')
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tipo', 'nombre', 'cedula', 'telefono', 'medio', 'destinatario', 'descripcion', 'fechaNotificacion', 'tecnico', 'estado', 'ayudas', 'actualizadoEn'])
-        && request.resource.data.estado in ['pendiente', 'en_progreso', 'finalizado', 'cancelado'];
-      allow delete: if signedIn() && canUseReminders('eliminar');
-    }
     match /evidencias/{evidenceId} {
       allow read: if isRegisteredAdvisor();
       allow create: if signedIn() && hasSectionPermission('evidencias', 'crear')
@@ -408,6 +393,29 @@ service cloud.firestore {
         && request.resource.data.estado in ['en_curso', 'completado'];
       allow delete: if isRegisteredAdvisor()
         && (resource.data.iniciadoPorUid == request.auth.uid || hasAdministratorRole() || isSystemAdmin());
+    }
+    match /recordatorios/{reminderId} {
+      allow read: if isRegisteredAdvisor();
+      allow create: if isRegisteredAdvisor()
+        && (isSystemAdmin() || request.resource.data.asesorUid == request.auth.uid)
+        && request.resource.data.asesorUid is string
+        && request.resource.data.tipo is string
+        && request.resource.data.estado is string
+        && (!('nombreCliente' in request.resource.data) || request.resource.data.nombreCliente is string)
+        && (!('cedula' in request.resource.data) || request.resource.data.cedula is string)
+        && (!('telefono' in request.resource.data) || request.resource.data.telefono is string)
+        && (!('medioContacto' in request.resource.data) || request.resource.data.medioContacto is string)
+        && (!('personaAvisar' in request.resource.data) || request.resource.data.personaAvisar is string)
+        && (!('descripcion' in request.resource.data) || request.resource.data.descripcion is string)
+        && (!('tecnico' in request.resource.data) || request.resource.data.tecnico is string)
+        && (!('asesor' in request.resource.data) || request.resource.data.asesor is string)
+        && (!('ayudas' in request.resource.data) || request.resource.data.ayudas is string);
+      allow update: if isSystemAdmin()
+        || (isRegisteredAdvisor() && resource.data.asesorUid == request.auth.uid
+          && request.resource.data.asesorUid == resource.data.asesorUid
+          && request.resource.data.estado is string);
+      allow delete: if isSystemAdmin()
+        || (isRegisteredAdvisor() && resource.data.asesorUid == request.auth.uid);
     }
     match /{document=**} { allow read, write: if false; }
   }
