@@ -48,12 +48,12 @@ service cloud.firestore {
       return signedIn() && exists(advisorPath);
     }
     function validEvidence(data) {
-      return data.keys().hasOnly(['nombre', 'cedula', 'direccion', 'barrio', 'tecnico', 'asesor', 'asesorUid', 'estado', 'fechaCorreccion', 'errores', 'erroresCorregidos', 'notas', 'numeroTv', 'creadoEn', 'actualizadoEn'])
-        && data.keys().hasAll(['nombre', 'cedula', 'direccion', 'barrio', 'tecnico', 'asesor', 'asesorUid', 'estado', 'fechaCorreccion', 'errores', 'erroresCorregidos', 'notas', 'creadoEn', 'actualizadoEn'])
+      return data.keys().hasOnly(['nombre', 'cedula', 'direccion', 'barrio', 'tecnico', 'asesor', 'asesorUid', 'estado', 'fechaInstalacion', 'errores', 'erroresCorregidos', 'notas', 'numeroTv', 'creadoEn', 'actualizadoEn'])
+        && data.keys().hasAll(['nombre', 'cedula', 'direccion', 'barrio', 'tecnico', 'asesor', 'asesorUid', 'estado', 'fechaInstalacion', 'errores', 'erroresCorregidos', 'notas', 'creadoEn', 'actualizadoEn'])
         && data.nombre is string && data.cedula is string && data.direccion is string
         && data.barrio is string && data.tecnico is string && data.asesor is string
         && data.asesorUid is string && data.estado in ['pendiente', 'en_progreso', 'corregida']
-        && data.fechaCorreccion is string && data.errores is list && data.erroresCorregidos is list && data.notas is string
+        && data.fechaInstalacion is string && data.errores is list && data.erroresCorregidos is list && data.notas is string
         && data.errores.hasOnly(['caja', 'puertos', 'hoja-puerto', 'casa', 'equipo', 'tv', 'serial', 'recibo', 'direccion', 'cedula', 'en-progreso'])
         && data.erroresCorregidos.hasOnly(['caja', 'puertos', 'hoja-puerto', 'casa', 'equipo', 'tv', 'serial', 'recibo', 'direccion', 'cedula', 'en-progreso'])
         && data.get('numeroTv', '') is string;
@@ -326,6 +326,20 @@ service cloud.firestore {
       allow create: if signedIn() && (isSystemAdmin() || (hasSectionPermission('retiros-tv', 'crear') && request.resource.data.asesorCreadorUid == request.auth.uid));
       allow update: if signedIn() && (isSystemAdmin() || (resource.data.asesorCreadorUid == request.auth.uid && hasSectionPermission('retiros-tv', 'editar') && request.resource.data.asesorCreadorUid == request.auth.uid));
       allow delete: if signedIn() && (isSystemAdmin() || (resource.data.asesorCreadorUid == request.auth.uid && hasSectionPermission('retiros-tv', 'eliminar')));
+    }
+    match /recordatorios/{reminderId} {
+      function canUseReminders(action) {
+        return hasSectionPermission('recordatorios', action) || hasAdministratorRole();
+      }
+      allow read: if signedIn() && canUseReminders('ver');
+      allow create: if signedIn() && canUseReminders('crear')
+        && request.resource.data.keys().hasOnly(['tipo', 'nombre', 'cedula', 'telefono', 'medio', 'destinatario', 'descripcion', 'fechaNotificacion', 'tecnico', 'asesor', 'estado', 'ayudas', 'asesorUid', 'creadoEn', 'actualizadoEn'])
+        && request.resource.data.asesorUid == request.auth.uid
+        && request.resource.data.estado in ['pendiente', 'en_progreso', 'finalizado', 'cancelado'];
+      allow update: if signedIn() && canUseReminders('editar')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tipo', 'nombre', 'cedula', 'telefono', 'medio', 'destinatario', 'descripcion', 'fechaNotificacion', 'tecnico', 'estado', 'ayudas', 'actualizadoEn'])
+        && request.resource.data.estado in ['pendiente', 'en_progreso', 'finalizado', 'cancelado'];
+      allow delete: if signedIn() && canUseReminders('eliminar');
     }
     match /evidencias/{evidenceId} {
       allow read: if isRegisteredAdvisor();

@@ -6,7 +6,7 @@ const listStatus = document.querySelector("#listStatus");
 const search = document.querySelector("#search");
 const filters = [...document.querySelectorAll("[data-filter]")];
 const labels = { pendiente:"Pendiente", en_progreso:"En progreso", finalizado:"Finalizado", cancelado:"Cancelado" };
-let advisor = null, records = [], filter = "", editingId = "", stopSync, stopTechnicians, listState = "loading";
+let advisor = null, records = [], filter = "pendiente", editingId = "", stopSync, stopTechnicians, listState = "loading";
 const active = record => ["pendiente", "en_progreso"].includes(record.estado);
 const time = value => new Date(value).getTime();
 const format = value => Number.isFinite(time(value)) ? new Date(value).toLocaleString("es-CO", { dateStyle:"medium", timeStyle:"short" }) : "Sin fecha";
@@ -20,6 +20,28 @@ function element(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+function customerLinks(record) {
+  const cedula = String(record.cedula || "").trim();
+  if (!cedula || record.tipo === "interno") return null;
+  const id = encodeURIComponent(cedula);
+  const customer = `https://wisphub.net/clientes/ver/${id}@cibercitywisp/`;
+  const links = [
+    [`https://intercolwisp.smartolt.com/onu/configured?free_text=${id}&sort_by=id&sort_order=desc`, "Equipo en SmartOLT"],
+    [customer + "#retab4", "Tickets en WispHub"],
+    [customer + "#retab3", "Verificar pagos"],
+    [customer, "Fecha de pago en WispHub"]
+  ];
+  const nav = element("nav", "reminder-links");
+  nav.setAttribute("aria-label", "Enlaces del cliente");
+  links.forEach(([href, label]) => {
+    const link = element("a", "secondary", label + " ↗");
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    nav.append(link);
+  });
+  return nav;
 }
 function syncType() {
   const client = form.elements.tipo.value === "cliente";
@@ -93,6 +115,8 @@ function render() {
     if (record.tipo !== "interno") card.append(element("p", "meta", [record.cedula && "Cédula " + record.cedula, record.telefono, record.medio].filter(Boolean).join(" · ")));
     card.append(element("p", "description", record.descripcion || ""));
     card.append(element("p", "meta", "Asesor · " + (record.asesor || "Sin identificar")));
+    const links = customerLinks(record);
+    if (links) card.append(links);
     if (record.tecnico) card.append(element("p", "meta", "Técnico · " + record.tecnico));
     if (record.ayudas) card.append(element("p", "meta", "Ayudas · " + record.ayudas));
     const actions = element("div", "card-actions");
