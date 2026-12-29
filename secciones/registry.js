@@ -100,7 +100,7 @@ window.INTERCOL_SECTIONS = [
     name: "Reporte servicio",
     description: "Prepara reportes de caja ponchada y autorización de splitter.",
     icon: "▤",
-    path: "secciones/reporte-servicio/index.html?v=20261224-personal-v1"
+    path: "secciones/reporte-servicio/index.html?v=20261229-asesor-ventas-v2"
   }
 ];
 

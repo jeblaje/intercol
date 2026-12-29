@@ -4,6 +4,7 @@ const outputTitle = document.querySelector("#outputTitle");
 const portChoices = document.querySelector("#portChoices");
 const copyStatus = document.querySelector("#copyStatus");
 const REPORT_DRAFT_KEY = "intercol_reporte_servicio_draft_v1";
+const DELIVERED_FIELDS = ["highDelivered", "noPowerDelivered"];
 let selectedPort = 1;
 let selectedSplitterOrdinal = 1;
 
@@ -102,6 +103,7 @@ function renderControls() {
   });
   renderChoiceButtons("splitterOrdinalChoices", Array.from({ length: 5 }, (_, i) => [String(i + 1), `${i + 1}°`]), String(selectedSplitterOrdinal), "splitterOrdinalChoice", rank => { selectedSplitterOrdinal = Number(rank); });
   renderChoiceButtons("paidChoices", [["Sí", "Sí"], ["No", "No"]], value("paid") || "Sí", "paid", () => {});
+  DELIVERED_FIELDS.forEach(name => renderChoiceButtons(`${name}Choices`, [["Sí", "Sí"], ["No", "No"]], value(name) || "Sí", name, () => {}));
 }
 
 function renderReport() {
@@ -124,11 +126,12 @@ function renderReport() {
       optionalLine("Pago", value("noPowerPaid")),
       optionalLine("¿A quién pagó?", value("noPowerPaidTo")),
       optionalLine("Técnico", value("noPowerTechnician")),
-      optionalLine("Asesor de ventas a quien se pasa el reporte", value("noPowerPassToAdvisor")),
+      optionalLine("Asesor de ventas", value("noPowerPassToAdvisor")),
       `Anotación: ${value("noPowerAnnotation")}`,
       optionalLine("Hay que sintonizar", tune),
       optionalLine("Primer cliente en la caja", value("noPowerFirstCustomer")),
       optionalLine("Tipo de servicio", value("noPowerServiceType").toUpperCase()),
+      optionalLine("¿El servicio se entregó?", value("noPowerDelivered")),
       optionalLine("Asesor", value("noPowerAdvisor"))
     ].filter(Boolean).join("\n");
     saveReportDraft();
@@ -155,6 +158,8 @@ function renderReport() {
       optionalLine("Pago", value("paid")),
       optionalLine("¿A quién pagó?", value("paidTo")),
       optionalLine("Técnico", value("highTechnician")),
+      optionalLine("¿El servicio se entregó?", value("highDelivered")),
+      optionalLine("Asesor de ventas", value("highSalesAdvisor")),
       optionalLine("Link", value("highLink")),
       optionalLine("Anotación", value("highAnnotation")),
       optionalLine("Asesor", value("highAdvisor"))
@@ -219,6 +224,7 @@ document.querySelector("#copyReport").addEventListener("click", async () => {
 
 document.querySelector("#clearReport").addEventListener("click", () => {
   form.reset();
+  DELIVERED_FIELDS.forEach(name => { form.elements[name].value = "Sí"; });
   selectedPort = 1;
   selectedSplitterOrdinal = 1;
   syncMode();

@@ -49,6 +49,8 @@
           <fieldset class="button-field"><legend>¿Pagó?</legend><input type="hidden" name="paid" value="Sí"><div id="paidChoices" class="button-choices"></div></fieldset>
           <label>¿A quién pagó? (opcional)<input name="paidTo" placeholder="Ej. al técnico"></label>
           <label>Técnico<input name="highTechnician" placeholder="Nombre del técnico" required></label>
+          <fieldset class="button-field"><legend>¿El servicio se entregó?</legend><input type="hidden" name="highDelivered" value="Sí"><div id="highDeliveredChoices" class="button-choices"></div></fieldset>
+          <label>Asesor de ventas<input name="highSalesAdvisor" placeholder="Nombre del asesor al que se le notificó" required></label>
           <label class="full-width">Link<input name="highLink" type="url" placeholder="Enlace ONU"></label>
           <label class="full-width">Anotación<textarea name="highAnnotation" rows="3" placeholder="Notas adicionales o comentarios"></textarea></label>
           <label class="full-width">Asesor<input name="highAdvisor" placeholder="Nombre del asesor" required></label>
@@ -67,11 +69,12 @@
           <label>¿Pagó?<select name="noPowerPaid" required><option value="Sí">Sí</option><option value="No">No</option></select></label>
           <label>¿A quién pagó?<input name="noPowerPaidTo" placeholder="Nombre de quien recibió el pago"></label>
           <label>Técnico<input name="noPowerTechnician" placeholder="Nombre del técnico" required></label>
-          <label>Asesor de ventas a quien se pasa el reporte<input name="noPowerPassToAdvisor" placeholder="Nombre del asesor" required></label>
+          <label>Asesor de ventas<input name="noPowerPassToAdvisor" placeholder="Nombre del asesor al que se le notificó" required></label>
           <label class="full-width">Anotación<textarea name="noPowerAnnotation" rows="3" placeholder="Anotación adicional (opcional)"></textarea></label>
           <label>¿Hay que sintonizar?<select name="noPowerTune" required><option value="Sintonizar canales">Sintonizar canales</option><option value="No">No</option></select></label>
           <label>¿Es el primer cliente en la caja?<select name="noPowerFirstCustomer" required><option value="Sí">Sí</option><option value="No">No</option></select></label>
           <label>Tipo de servicio<select name="noPowerServiceType" required><option value="Instalación">Instalación</option><option value="Soporte">Soporte</option></select></label>
+          <fieldset class="button-field"><legend>¿El servicio se entregó?</legend><input type="hidden" name="noPowerDelivered" value="Sí"><div id="noPowerDeliveredChoices" class="button-choices"></div></fieldset>
           <label class="full-width">Asesor<input name="noPowerAdvisor" placeholder="Nombre del asesor" required></label>
         </div>
       </form>
@@ -79,6 +82,6 @@
     </section>
   </main>
   <script src="../advisor-options.js?v=20261224-asesores-v1"></script>
-  <script src="script.js?v=20261028-numero-cliente-potencia"></script>
+  <script src="script.js?v=20261229-asesor-ventas-v2"></script>
 </body>
 </html>
