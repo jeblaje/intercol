@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Recordatorios · INTERCOL</title>
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <main class="reminders">
@@ -56,6 +56,14 @@
       </section>
     </div>
   </main>
-  <script src="script.js?v=8"></script>
+  <dialog id="finishDialog" aria-labelledby="finishTitle">
+    <form id="finishForm">
+      <h2 id="finishTitle">Finalizar recordatorio</h2>
+      <label>¿Qué acción realizaste? <small>Opcional</small><textarea name="notaFinal" rows="4" maxlength="1000" placeholder="Escribe qué se hizo para cerrar este seguimiento"></textarea></label>
+      <p id="finishStatus" class="hint" role="status"></p>
+      <div class="actions"><button type="button" id="finishCancel" class="secondary">Cancelar</button><button type="button" id="finishWithoutNote" class="secondary">Finalizar sin nota</button><button type="submit" class="primary">Guardar y finalizar</button></div>
+    </form>
+  </dialog>
+  <script src="script.js?v=9"></script>
 </body>
 </html>

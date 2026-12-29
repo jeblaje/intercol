@@ -81,7 +81,49 @@ function edit(record) {
 function errorText(error) {
   return error?.code === "permission-denied" ? "Firebase no permitió esta operación." : error?.message || "No se pudo guardar. Revisa tu conexión.";
 }
+const finishDialog = document.querySelector("#finishDialog");
+const finishForm = document.querySelector("#finishForm");
+const finishStatus = document.querySelector("#finishStatus");
+// Pregunta qué acción se realizó y guarda con save(); devuelve false si se cancela.
+function askFinalNote(previous, save) {
+  const field = finishForm.elements.notaFinal;
+  const buttons = [...finishForm.querySelectorAll("button")];
+  field.value = previous || "";
+  finishStatus.textContent = "";
+  finishDialog.showModal();
+  field.focus();
+  return new Promise(resolve => {
+    let saving = false, finished = false;
+    // El evento close puede llegar tarde: se responde al cerrar y close solo cubre Escape.
+    const close = () => { finishDialog.close(); resolve(finished); };
+    const finish = async text => {
+      if (saving) return;
+      saving = true; buttons.forEach(button => { button.disabled = true; });
+      finishStatus.textContent = "Guardando…";
+      try {
+        // Sin nota no se envía el campo, salvo que haya que borrar una anterior.
+        await save(text || previous ? { notaFinal:text } : {});
+        finished = true;
+      } catch (error) {
+        finishStatus.textContent = text && error?.code === "permission-denied"
+          ? "Firebase no permitió guardar la nota. Puedes finalizar sin nota." : errorText(error);
+      } finally { saving = false; buttons.forEach(button => { button.disabled = false; }); }
+      if (finished) close();
+    };
+    finishForm.onsubmit = event => { event.preventDefault(); finish(field.value.trim()); };
+    document.querySelector("#finishWithoutNote").onclick = () => finish("");
+    document.querySelector("#finishCancel").onclick = close;
+    finishDialog.oncancel = event => { if (saving) event.preventDefault(); };
+    finishDialog.onclose = () => { if (!finishDialog.open) resolve(finished); };
+  });
+}
 async function changeStatus(record, select) {
+  if (select.value === "finalizado") {
+    const finished = await askFinalNote(record.notaFinal, note => firebase.saveReminder(record.id, { estado:"finalizado", ...note }));
+    if (finished) listStatus.textContent = "Recordatorio finalizado.";
+    else select.value = record.estado;
+    return;
+  }
   select.disabled = true;
   try {
     await firebase.saveReminder(record.id, { estado:select.value });
@@ -94,7 +136,7 @@ async function changeStatus(record, select) {
 function render() {
   const term = search.value.trim().toLocaleLowerCase("es");
   const visible = records.filter(record => (!filter || record.estado === filter) &&
-    (!term || [record.nombre, record.cedula, record.telefono, record.descripcion, record.destinatario, record.tecnico, record.ayudas].join(" ").toLocaleLowerCase("es").includes(term)))
+    (!term || [record.nombre, record.cedula, record.telefono, record.descripcion, record.destinatario, record.tecnico, record.ayudas, record.notaFinal].join(" ").toLocaleLowerCase("es").includes(term)))
     .sort((a, b) => Number(active(b)) - Number(active(a)) || time(a.fechaNotificacion) - time(b.fechaNotificacion));
   document.querySelector("#count").textContent = "(" + visible.length + ")";
   filters.forEach(button => {
@@ -119,6 +161,7 @@ function render() {
     if (links) card.append(links);
     if (record.tecnico) card.append(element("p", "meta", "Técnico · " + record.tecnico));
     if (record.ayudas) card.append(element("p", "meta", "Ayudas · " + record.ayudas));
+    if (record.estado === "finalizado" && record.notaFinal) card.append(element("p", "final-note", "Acción realizada · " + record.notaFinal));
     const actions = element("div", "card-actions");
     const select = element("select"); select.setAttribute("aria-label", "Cambiar estado");
     Object.entries(labels).forEach(([value, label]) => { const option = element("option", "", label); option.value = value; select.append(option); });
@@ -170,8 +213,12 @@ form.addEventListener("submit", async event => {
   try { data = readReminderData(); } catch (error) { formStatus.textContent = error.message; return; }
   const button = document.querySelector("#save"); button.disabled = true;
   try {
-    await firebase.saveReminder(editingId, data);
-    const wasEditing = Boolean(editingId); reset();
+    const id = editingId, original = records.find(record => record.id === id);
+    if (data.estado === "finalizado" && original?.estado !== "finalizado") {
+      const finished = await askFinalNote(original?.notaFinal, note => firebase.saveReminder(id, { ...data, ...note }));
+      if (!finished) return;
+    } else await firebase.saveReminder(id, data);
+    const wasEditing = Boolean(id); reset();
     formStatus.textContent = wasEditing ? "Recordatorio actualizado." : "Recordatorio guardado.";
   } catch (error) {
     formStatus.textContent = errorText(error);
@@ -203,6 +250,7 @@ window.addEventListener("message", event => {
   if (event.data?.type !== "INTERCOL_AUTH_STATE") return;
   stopSync?.(); stopTechnicians?.(); stopSync = stopTechnicians = null;
   advisor = event.data.user && event.data.profile ? { uid:event.data.user.uid, nombre:event.data.profile.asesor || event.data.profile.usuario || "Asesor" } : null;
+  if (finishDialog.open) finishDialog.close();
   records = []; listState = "loading"; reset(); render();
   if (!advisor || !firebase?.subscribeSharedReminders) { listState = "unavailable"; listStatus.textContent = "Inicia sesión para consultar los recordatorios."; return; }
   listStatus.textContent = "Cargando recordatorios…";

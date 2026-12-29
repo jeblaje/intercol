@@ -23,5 +23,7 @@ button:disabled{opacity:.65;cursor:default}.primary{background:#5146d8;border-co
 .badge.pendiente,.due{color:var(--warning)}.badge.finalizado{color:#078457}.badge.cancelado{color:var(--muted)}
 .meta,.due{font-size:11px}.due{font-weight:700}.description{white-space:pre-wrap;overflow-wrap:anywhere}.card-actions select{width:auto;font-size:11px;padding:6px 8px}
 .reminder-links{display:flex;flex-wrap:wrap;gap:6px;margin:3px 0}.reminder-links a{display:inline-block;text-decoration:none;font-size:10px;padding:6px 9px}
+.final-note{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;padding:8px 10px;border-left:3px solid #078457;border-radius:6px;background:var(--surface)}
+dialog{width:min(460px,calc(100vw - 24px));padding:0;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text)}dialog::backdrop{background:rgba(5,10,22,.6)}dialog .actions{flex-wrap:wrap}
 .list-panel>.hint{margin:0 18px 8px}.empty{padding:22px 8px;text-align:center;color:var(--muted);font-size:12px}
 @media(max-width:850px){.layout{grid-template-columns:1fr}}@media(max-width:520px){body{padding:12px}.heading{display:grid}.row{grid-template-columns:1fr}form,.list-tools{padding:12px}.reminder-list{padding:0 12px 12px}}
